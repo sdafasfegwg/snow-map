@@ -121,11 +121,14 @@ try:
                                  headers={"User-Agent": "snow-map-tile-builder (github sdafasfegwg/snow-map)"})
     data = json.load(urllib.request.urlopen(req, timeout=90))
     img = Image.new("L", (n, n), 0); d = ImageDraw.Draw(img)
+    imgM = Image.new("L", (n, n), 0); dM = ImageDraw.Draw(imgM)   # divided/major highways: no snow-trapping ditch
     for way in data["elements"]:
         pts = [((to_utm.transform(p["lon"], p["lat"])[0] - x0) / cell, (y0 - to_utm.transform(p["lon"], p["lat"])[1]) / cell) for p in way["geometry"]]
-        if len(pts) > 1: d.line(pts, fill=255, width=1); roads += 1
-    m = np.array(img) > 0
+        if len(pts) > 1:
+            (dM if way.get("tags", {}).get("highway") in ("motorway", "motorway_link", "trunk", "trunk_link") else d).line(pts, fill=255, width=1); roads += 1
+    m = np.array(img) > 0; mM = np.array(imgM) > 0
     cls[m & (cls == 0)] = 4
+    cls[mM & ((cls == 0) | (cls == 4))] = 7   # class 7 = major highway
 except Exception as ex:
     print("roads skipped:", ex)
 

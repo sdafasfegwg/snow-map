@@ -95,7 +95,7 @@ function predict(prep,sim,H,traps=[],P=PARAMS){
     const s=sumW>1e-6?sc[i]/sumW:0;sc[i]=s;
     const d=p97>0?R[i]/p97:0;dn[i]=d;
     depth[i]=c*(s*3.5+(1-s)*(8+20*Math.pow(Math.min(d,1.5),0.8)))+(1-c)*8;
-    if(cls[i]===0||cls[i]===4){sum+=depth[i];cnt++;}
+    if(cls[i]===0||cls[i]===4||cls[i]===7){sum+=depth[i];cnt++;}
   }
   const scale=cnt&&sum>0?H/(sum/cnt):0;let max=0;
   for(let i=0;i<N;i++){
