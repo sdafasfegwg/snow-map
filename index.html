@@ -73,7 +73,7 @@
 <nav id="nav"><button data-tab="home" class="on"><span>&#127968;</span>Home</button><button data-tab="map"><span>&#128506;</span>Map</button><button data-tab="pins"><span>&#128205;</span>Pins</button><button data-tab="group"><span>&#128101;</span>Group</button></nav>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="snowmodel.js?v=7"></script>
+<script src="snowmodel.js?v=8"></script>
 <script>
 // Test page: free map (MapLibre + OpenStreetMap tiles) + live GPS dot + pins.
 // ===== DATA SOURCES: one place to see licences and what to swap for commercial use =====
@@ -211,7 +211,7 @@ async function runModel(){
       const im=await loadImg('tiles/'+TILE+'/land.png?b='+tileMeta.built),n=tileMeta.size;
       const cv=document.createElement('canvas');cv.width=cv.height=n;
       const cx=cv.getContext('2d',{willReadFrequently:true});cx.drawImage(im,0,0);
-      prep=SnowModel.prepare(cx.getImageData(0,0,n,n).data,n,tileMeta.cellMeters);
+      prep=SnowModel.prepare(cx.getImageData(0,0,n,n).data,n,tileMeta.cellMeters);SnowModel.suppressDitch(prep,tileMeta.corners);
     }
     const w=await weatherForModel(tileMeta.center[0],tileMeta.center[1]);
     if(Date.now()-live.at>10*60000)await liveSnow(tileMeta.center[0],tileMeta.center[1]);

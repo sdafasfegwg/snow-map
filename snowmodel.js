@@ -171,6 +171,16 @@ function pixelToLonLat(c,n,x,y){
   const u=(x+0.5)/n,v=(y+0.5)/n,m=(a,b)=>(1-u)*(1-v)*c[0][a]+u*(1-v)*c[1][a]+u*v*c[2][a]+(1-u)*v*c[3][a];
   return [m(0),m(1)];
 }
-root.SnowModel={PARAMS,prepare,simulate,predict,spots,colorize,pixelToLonLat,lonLatToPixel,firmWord};
+// Road stretches riders say have NO snow-trapping ditch (raised bank, flat field beyond). Points are [lat,lon]. Turns off the road-ditch bonus within radiusM.
+const NO_DITCH_LINES=[{name:'Highway 305, west corner to Hwy 12',pts:[[52.31760,-106.7675],[52.31764,-106.67759]]}];
+function suppressDitch(prep,corners,lines=NO_DITCH_LINES,radiusM=60){
+  const {n,cell,ditch}=prep,r=Math.ceil(radiusM/cell);let cut=0;
+  for(const L of lines)for(let k=0;k+1<L.pts.length;k++){
+    const a=lonLatToPixel(corners,n,L.pts[k][1],L.pts[k][0]),b=lonLatToPixel(corners,n,L.pts[k+1][1],L.pts[k+1][0]),steps=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.y-a.y)));
+    for(let t=0;t<=steps;t++){const cx=Math.round(a.x+(b.x-a.x)*t/steps),cy=Math.round(a.y+(b.y-a.y)*t/steps);
+      for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){const x=cx+dx,y=cy+dy;if(x<0||y<0||x>=n||y>=n||dx*dx+dy*dy>r*r)continue;const i=y*n+x;if(ditch[i]){ditch[i]=0;cut++;}}}}
+  return cut;
+}
+root.SnowModel={suppressDitch,NO_DITCH_LINES,PARAMS,prepare,simulate,predict,spots,colorize,pixelToLonLat,lonLatToPixel,firmWord};
 if(typeof module!=='undefined')module.exports=root.SnowModel;
 })(typeof window!=='undefined'?window:globalThis);
