@@ -396,8 +396,8 @@ function paint(){
   const url=cv.toDataURL('image/png'),src=map.getSource('drift');
   if(src)src.updateImage({url,coordinates:tileMeta.corners});
   else{
-    map.addSource('drift',{type:'image',url,coordinates:tileMeta.corners,
-      attribution:[SOURCES.land.credit,SOURCES.terrain.credit,SOURCES.roads.credit].join(' | ')});
+    map.addSource('drift',{type:'image',url,coordinates:tileMeta.corners});
+    if(!map.getSource('credits'))map.addSource('credits',{type:'geojson',data:{type:'FeatureCollection',features:[]},attribution:[SOURCES.land.credit,SOURCES.terrain.credit,SOURCES.roads.credit].join(' | ')}); // image sources can't carry attribution
     map.addLayer({id:'drift',type:'raster',source:'drift',paint:{'raster-opacity':1,'raster-fade-duration':0}});
   }
   map.setLayoutProperty('drift','visibility',snowOn?'visible':'none');
