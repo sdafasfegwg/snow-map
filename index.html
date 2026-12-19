@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Snow map test</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+  html,body{margin:0;height:100%;font-family:system-ui,sans-serif}
+  #map{position:absolute;inset:0}
+  #bar{position:absolute;left:8px;right:8px;top:8px;z-index:5;background:#fffffff0;border-radius:10px;padding:8px 10px;font-size:13px;box-shadow:0 2px 8px #0003}
+  #me{position:absolute;right:12px;bottom:34px;z-index:5;width:52px;height:52px;border-radius:50%;border:0;background:#1a73e8;color:#fff;font-size:22px;box-shadow:0 2px 8px #0005}
+  .dot{width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 2px #1a73e855,0 1px 6px #0006}
+  .pin{width:16px;height:16px;border-radius:50% 50% 50% 0;background:#e8431a;border:2px solid #fff;transform:rotate(-45deg);box-shadow:0 1px 5px #0006}
+  .popup button{margin-top:6px}
+</style>
+</head>
+<body>
+<div id="bar">Starting... Long-press the map to drop a pin.</div>
+<div id="map"></div>
+<button id="me" title="Center on me">&#9678;</button>
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+// Test page: free map (MapLibre + OpenStreetMap tiles) + live GPS dot + pins.
+const DALMENY=[-106.7833,52.35];
+const bar=document.getElementById('bar');
+const map=new maplibregl.Map({
+  container:'map',center:DALMENY,zoom:13,
+  style:{version:8,sources:{osm:{type:'raster',tileSize:256,maxzoom:19,
+    tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+    attribution:'&copy; OpenStreetMap contributors'}},
+    layers:[{id:'osm',type:'raster',source:'osm'}]}
+});
+map.addControl(new maplibregl.NavigationControl({showCompass:true}),'top-left');
+map.addControl(new maplibregl.ScaleControl({unit:'metric'}),'bottom-left');
+
+// ---- live GPS ----
+let meMarker=null,first=true,lastPos=null;
+function onPos(p){
+  const {latitude:lat,longitude:lng,accuracy,speed}=p.coords;
+  lastPos=[lng,lat];
+  if(!meMarker){
+    const el=document.createElement('div');el.className='dot';
+    meMarker=new maplibregl.Marker({element:el}).setLngLat(lastPos).addTo(map);
+  } else meMarker.setLngLat(lastPos);
+  if(first){map.flyTo({center:lastPos,zoom:15});first=false;}
+  const kmh=speed!=null?(speed*3.6).toFixed(0)+' km/h':'-';
+  bar.textContent='GPS: '+lat.toFixed(5)+', '+lng.toFixed(5)+'  |  accuracy '+Math.round(accuracy)+' m  |  speed '+kmh;
+}
+function onErr(e){bar.textContent='No GPS ('+e.message+'). Showing Dalmeny. Location needs https and permission.';}
+if('geolocation' in navigator){
+  navigator.geolocation.watchPosition(onPos,onErr,{enableHighAccuracy:true,maximumAge:2000,timeout:20000});
+} else bar.textContent='This browser has no GPS support.';
+document.getElementById('me').onclick=()=>{ if(lastPos) map.flyTo({center:lastPos,zoom:16}); };
+
+// ---- pins (saved on this device only for now) ----
+let pins=[];
+try{pins=JSON.parse(localStorage.getItem('pins')||'[]');}catch(e){}
+const markers={};
+function save(){try{localStorage.setItem('pins',JSON.stringify(pins));}catch(e){}}
+function draw(p){
+  const el=document.createElement('div');el.className='pin';
+  const pop=new maplibregl.Popup({offset:14}).setHTML(
+    '<div class="popup"><b></b><br><button type="button">Delete pin</button></div>');
+  const m=new maplibregl.Marker({element:el}).setLngLat([p.lng,p.lat]).setPopup(pop).addTo(map);
+  pop.on('open',()=>{
+    const box=pop.getElement();
+    box.querySelector('b').textContent=p.name;
+    box.querySelector('button').onclick=()=>{m.remove();delete markers[p.id];pins=pins.filter(x=>x.id!==p.id);save();};
+  });
+  markers[p.id]=m;
+}
+pins.forEach(draw);
+function addPin(lngLat){
+  const name=window.prompt?window.prompt('Name this pin','Good snow'):'Pin';
+  if(name===null)return;
+  const p={id:Date.now(),lng:lngLat.lng,lat:lngLat.lat,name:name||'Pin'};
+  pins.push(p);save();draw(p);
+}
+map.on('contextmenu',e=>addPin(e.lngLat));            // right-click on computer
+let t=null;                                           // long-press on phone
+map.on('touchstart',e=>{ if(e.points&&e.points.length>1)return; t=setTimeout(()=>addPin(e.lngLat),650); });
+['touchend','touchmove','touchcancel','dragstart','zoomstart'].forEach(ev=>map.on(ev,()=>{clearTimeout(t);}));
+</script>
+</body>
+</html>
