@@ -3,7 +3,7 @@ Output: tiles/<name>/land.png  (R=class, G/B=elevation, 0.1 m units offset +100 
         tiles/<name>/meta.json (corner coordinates, sources, licences)
 Classes: 0 open, 1 trees, 2 built-up, 3 water, 4 road.
 SOURCES BELOW ARE THE SWAP POINTS if the app becomes commercial (see COMMERCIAL.md)."""
-import sys, json, math, datetime, urllib.request, urllib.parse
+import os, sys, json, math, datetime, urllib.request, urllib.parse
 import numpy as np, rasterio
 from rasterio.warp import reproject, Resampling
 from rasterio.transform import from_origin
@@ -74,6 +74,15 @@ try:
             d.line(pts, fill=255, width=1); cls[(np.array(img) > 0) & (cls == 0)] = code; lines[key] += 1
 except Exception as ex:
     print("lines skipped:", ex)
+# rider-mapped lines (tools/manual_lines.json) for ditches/fences/hedges that OSM lacks
+try:
+    for ln in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "manual_lines.json")))["lines"]:
+        code, key = {"ditch": (6, "ditch"), "fence": (5, "fence"), "tree_hedge": (1, "tree_hedge")}[ln["kind"]]
+        img = Image.new("L", (n, n), 0); d = ImageDraw.Draw(img)
+        pts = [((to_utm.transform(lo, la)[0] - x0) / cell, (y0 - to_utm.transform(lo, la)[1]) / cell) for la, lo in ln["points"]]
+        d.line(pts, fill=255, width=1); cls[(np.array(img) > 0) & (cls == 0)] = code; lines[key] += 1
+except Exception as ex:
+    print("manual lines skipped:", ex)
 print("shelter lines:", lines)
 
 # roads from OpenStreetMap (ODbL). Optional: tile still builds if Overpass is down.
