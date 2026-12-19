@@ -40,7 +40,7 @@
   "roadWays": 206,
   "lines": {
    "tree_hedge": 0,
-   "fence": 0,
+   "fence": 1,
    "ditch": 0
   },
   "elevMin": 512.6734008789062,
