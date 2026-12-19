@@ -331,11 +331,14 @@ function renderPins(){
   const box=document.getElementById('pinsBody');
   if(!pins.length){box.innerHTML='No pins yet. On the Map tab, long-press where you want one.';return;}
   box.innerHTML='';
+  const cp=document.createElement('button');cp.className='lv';cp.style.cssText='width:100%;margin-bottom:8px';cp.textContent='Copy all pin locations';
+  cp.onclick=()=>{const t=pins.map(p=>p.name+': '+p.lat.toFixed(5)+', '+p.lng.toFixed(5)).join('\n');(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>cp.textContent='Copied. Paste it in the chat.').catch(()=>{cp.textContent='Copy failed, read the numbers below';});};
+  box.append(cp);
   pins.forEach(p=>{
     const row=document.createElement('div');row.className='row';
     const nm=document.createElement('div');
     const d=lastPos?distKm(lastPos,[p.lng,p.lat]):null;
-    nm.innerHTML='<b></b><div class="muted">'+(d===null?'':(d<1?r0(d*1000)+' m':r1(d)+' km')+' away')+'</div>';
+    nm.innerHTML='<b></b><div class="muted">'+(d===null?'':(d<1?r0(d*1000)+' m':r1(d)+' km')+' away, ')+p.lat.toFixed(5)+', '+p.lng.toFixed(5)+'</div>';
     nm.querySelector('b').textContent=p.name;
     const go=document.createElement('button');go.textContent='Show';
     go.onclick=()=>{showTab('map');map.flyTo({center:[p.lng,p.lat],zoom:15});};
