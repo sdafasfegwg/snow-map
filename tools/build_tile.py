@@ -78,10 +78,11 @@ print("tree/brush cells added from canopy height:", chm_cells)
 
 # thin shelter/trap lines from OpenStreetMap (ODbL): tree rows and hedges (class 1), fences and walls (class 5), ditches and drains (class 6)
 def overpass(q):
-    req = urllib.request.Request("https://overpass-api.de/api/interpreter", data=urllib.parse.urlencode({"data": q}).encode(),
-                                 headers={"User-Agent": "snow-map-tile-builder (github sdafasfegwg/snow-map)"})
     import time
-    for k in range(4):
+    for k in range(6):
+        url = ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter")[k % 2]
+        req = urllib.request.Request(url, data=urllib.parse.urlencode({"data": q}).encode(),
+                                     headers={"User-Agent": "snow-map-tile-builder (github sdafasfegwg/snow-map)"})
         try: return json.load(urllib.request.urlopen(req, timeout=90))
         except Exception as ex:
             print("overpass retry", k, ex); time.sleep(8 * (k + 1))
@@ -117,9 +118,7 @@ roads = 0
 try:
     w, s = to_ll.transform(cx - half, cy - half); e, nn = to_ll.transform(cx + half, cy + half)
     q = f'[out:json][timeout:60];way["highway"~"motorway|trunk|primary|secondary|tertiary|unclassified|residential|track|service"]({s},{w},{nn},{e});out geom;'
-    req = urllib.request.Request("https://overpass-api.de/api/interpreter", data=urllib.parse.urlencode({"data": q}).encode(),
-                                 headers={"User-Agent": "snow-map-tile-builder (github sdafasfegwg/snow-map)"})
-    data = json.load(urllib.request.urlopen(req, timeout=90))
+    data = overpass(q)
     img = Image.new("L", (n, n), 0); d = ImageDraw.Draw(img)
     imgM = Image.new("L", (n, n), 0); dM = ImageDraw.Draw(imgM)   # divided/major highways: no snow-trapping ditch
     for way in data["elements"]:
@@ -130,7 +129,7 @@ try:
     cls[m & (cls == 0)] = 4
     cls[mM & ((cls == 0) | (cls == 4))] = 7   # class 7 = major highway
 except Exception as ex:
-    print("roads skipped:", ex)
+    raise SystemExit("roads unavailable, not committing a tile without roads: %s" % ex)
 
 e16 = np.clip((elev + 100) * 10, 0, 65535).astype(np.uint16)
 rgba = np.dstack([cls, (e16 >> 8).astype(np.uint8), (e16 & 255).astype(np.uint8), np.full((n, n), 255, np.uint8)])
