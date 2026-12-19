@@ -10,6 +10,8 @@
   #map{position:absolute;inset:0}
   #bar{position:absolute;left:8px;right:8px;top:8px;z-index:5;background:#fffffff0;border-radius:10px;padding:8px 10px;font-size:13px;box-shadow:0 2px 8px #0003}
   #sat{position:absolute;right:12px;bottom:96px;z-index:5;height:44px;padding:0 14px;border-radius:22px;border:0;background:#fff;font-size:14px;font-weight:600;box-shadow:0 2px 8px #0005}
+  #snow{position:absolute;right:12px;bottom:148px;z-index:5;height:44px;padding:0 14px;border-radius:22px;border:0;background:#fff;font-size:14px;font-weight:600;box-shadow:0 2px 8px #0005}
+  #snow.on{background:#cfe8ff}
   #me{position:absolute;right:12px;bottom:34px;z-index:5;width:52px;height:52px;border-radius:50%;border:0;background:#1a73e8;color:#fff;font-size:22px;box-shadow:0 2px 8px #0005}
   .dot{width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 2px #1a73e855,0 1px 6px #0006}
   .pin{width:16px;height:16px;border-radius:50% 50% 50% 0;background:#e8431a;border:2px solid #fff;transform:rotate(-45deg);box-shadow:0 1px 5px #0006}
@@ -20,6 +22,7 @@
 <div id="bar">Starting... Long-press the map to drop a pin.</div>
 <div id="map"></div>
 <button id="sat" type="button">Satellite</button>
+<button id="snow" type="button">Snow cover</button>
 <button id="me" title="Center on me">&#9678;</button>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
@@ -46,6 +49,40 @@ document.getElementById('sat').onclick=function(){
   map.setLayoutProperty('osm','visibility',satOn?'none':'visible');
   this.textContent=satOn?'Map':'Satellite';
 };
+// ---- NASA snow cover (daily satellite, low detail) ----
+// Shown on top of the map, updates itself quietly while the map stays open.
+let snowOn=false,snowBack=2,snowDate=null;
+function dayStr(back){const d=new Date(Date.now()-back*864e5);return d.toISOString().slice(0,10);}
+function snowTiles(date){
+  return ['https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_NDSI_Snow_Cover/default/'+date+'/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png'];
+}
+function addSnow(){
+  snowDate=dayStr(snowBack);
+  map.addSource('snow',{type:'raster',tileSize:256,maxzoom:8,tiles:snowTiles(snowDate),
+    attribution:'Snow: NASA GIBS / MODIS'});
+  map.addLayer({id:'snow',type:'raster',source:'snow',paint:{'raster-opacity':0.65,'raster-fade-duration':600},
+    layout:{visibility:snowOn?'visible':'none'}});
+}
+function snowLabel(){const b=document.getElementById('snow');b.textContent=snowOn?'Snow: '+snowDate:'Snow cover';b.className=snowOn?'on':'';}
+map.on('load',addSnow);
+document.getElementById('snow').onclick=function(){
+  snowOn=!snowOn;
+  map.setLayoutProperty('snow','visibility',snowOn?'visible':'none');
+  snowLabel();
+};
+// if that day has no data yet, quietly step back a day (up to a week)
+map.on('error',e=>{
+  if(e.sourceId==='snow'&&snowBack<7&&!window._snowRetry){
+    window._snowRetry=true;
+    setTimeout(()=>{snowBack++;snowDate=dayStr(snowBack);
+      map.getSource('snow').setTiles(snowTiles(snowDate));snowLabel();window._snowRetry=false;},1500);
+  }
+});
+// every 6 hours check for a newer day and swap it in without touching the map
+setInterval(()=>{
+  const d=dayStr(2);
+  if(d!==snowDate&&map.getSource('snow')){snowBack=2;snowDate=d;map.getSource('snow').setTiles(snowTiles(d));snowLabel();}
+},6*3600*1000);
 // ---- live GPS ----
 let meMarker=null,first=true,lastPos=null;
 function onPos(p){
