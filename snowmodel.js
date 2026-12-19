@@ -168,9 +168,15 @@ function colorize(prep,pred,mode='score'){
 }
 
 // inverse of pixelToLonLat (flat approximation, fine over 12 km)
-function lonLatToPixel(c,n,lng,lat){
-  const ax=c[1][0]-c[0][0],ay=c[1][1]-c[0][1],bx=c[3][0]-c[0][0],by=c[3][1]-c[0][1],px=lng-c[0][0],py=lat-c[0][1],det=ax*by-ay*bx;
-  const u=(px*by-py*bx)/det,v=(ax*py-ay*px)/det;return {x:Math.floor(u*n),y:Math.floor(v*n)};
+function lonLatToPixel(c,n,lng,lat){ // exact inverse of pixelToLonLat (bilinear), solved by Newton steps; the old flat version drifted ~50 m over 24 km
+  const m=(u,v,a)=>(1-u)*(1-v)*c[0][a]+u*(1-v)*c[1][a]+u*v*c[2][a]+(1-u)*v*c[3][a];
+  let u=0.5,v=0.5;
+  for(let k=0;k<12;k++){
+    const x=m(u,v,0),y=m(u,v,1),ex=lng-x,ey=lat-y,h=1e-5;
+    const ux=(m(u+h,v,0)-x)/h,uy=(m(u+h,v,1)-y)/h,vx=(m(u,v+h,0)-x)/h,vy=(m(u,v+h,1)-y)/h,det=ux*vy-uy*vx;
+    u+=(ex*vy-ey*vx)/det;v+=(ux*ey-uy*ex)/det;
+  }
+  return {x:Math.floor(u*n),y:Math.floor(v*n)};
 }
 function pixelToLonLat(c,n,x,y){
   const u=(x+0.5)/n,v=(y+0.5)/n,m=(a,b)=>(1-u)*(1-v)*c[0][a]+u*(1-v)*c[1][a]+u*v*c[2][a]+(1-u)*v*c[3][a];
