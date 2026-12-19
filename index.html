@@ -50,38 +50,51 @@ document.getElementById('sat').onclick=function(){
   this.textContent=satOn?'Map':'Satellite';
 };
 // ---- NASA snow cover (daily satellite, low detail) ----
-// Shown on top of the map, updates itself quietly while the map stays open.
-let snowOn=false,snowBack=2,snowDate=null;
-function dayStr(back){const d=new Date(Date.now()-back*864e5);return d.toISOString().slice(0,10);}
+// Nothing is downloaded until you tap the button. Tiles are tiny (low detail) and only for what is on screen.
+let snowOn=false,snowBack=2,snowDate=dayStr(2),stepping=false;
+function dayStr(back){return new Date(Date.now()-back*864e5).toISOString().slice(0,10);}
 function snowTiles(date){
   return ['https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_NDSI_Snow_Cover/default/'+date+'/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png'];
 }
-function addSnow(){
-  snowDate=dayStr(snowBack);
-  map.addSource('snow',{type:'raster',tileSize:256,maxzoom:8,tiles:snowTiles(snowDate),
-    attribution:'Snow: NASA GIBS / MODIS'});
-  map.addLayer({id:'snow',type:'raster',source:'snow',paint:{'raster-opacity':0.65,'raster-fade-duration':600},
-    layout:{visibility:snowOn?'visible':'none'}});
+const snowBtn=document.getElementById('snow');
+function snowLabel(t){snowBtn.textContent=t||(snowOn?'Snow: '+snowDate:'Snow cover');snowBtn.className=snowOn?'on':'';}
+function setSnow(on){
+  snowOn=on;
+  try{
+    if(on){
+      if(!map.getSource('snow')){
+        map.addSource('snow',{type:'raster',tileSize:256,maxzoom:8,tiles:snowTiles(snowDate),attribution:'Snow: NASA GIBS / MODIS'});
+        map.addLayer({id:'snow',type:'raster',source:'snow',paint:{'raster-opacity':0.85,'raster-fade-duration':600}});
+      }
+      map.setLayoutProperty('snow','visibility','visible');
+      // grey, darker base map so the snow stands out
+      map.setPaintProperty('osm','raster-saturation',-1);
+      map.setPaintProperty('osm','raster-brightness-max',0.7);
+      snowLabel('Snow: loading...');
+    } else {
+      if(map.getLayer('snow'))map.setLayoutProperty('snow','visibility','none');
+      map.setPaintProperty('osm','raster-saturation',0);
+      map.setPaintProperty('osm','raster-brightness-max',1);
+      snowLabel();
+    }
+  }catch(err){snowLabel('Snow: error');}
 }
-function snowLabel(){const b=document.getElementById('snow');b.textContent=snowOn?'Snow: '+snowDate:'Snow cover';b.className=snowOn?'on':'';}
-map.on('load',addSnow);
-document.getElementById('snow').onclick=function(){
-  snowOn=!snowOn;
-  map.setLayoutProperty('snow','visibility',snowOn?'visible':'none');
-  snowLabel();
-};
-// if that day has no data yet, quietly step back a day (up to a week)
+snowBtn.onclick=()=>setSnow(!snowOn);
+map.on('sourcedata',e=>{ if(e.sourceId==='snow'&&e.isSourceLoaded&&snowOn&&!e.error)snowLabel(); });
 map.on('error',e=>{
-  if(e.sourceId==='snow'&&snowBack<7&&!window._snowRetry){
-    window._snowRetry=true;
-    setTimeout(()=>{snowBack++;snowDate=dayStr(snowBack);
-      map.getSource('snow').setTiles(snowTiles(snowDate));snowLabel();window._snowRetry=false;},1500);
-  }
+  if(e.sourceId!=='snow'||!snowOn)return;
+  const st=e.error&&e.error.status;
+  if(st===404&&snowBack<7&&!stepping){           // NASA has no map for that day yet: try the day before
+    stepping=true;
+    setTimeout(()=>{snowBack++;snowDate=dayStr(snowBack);map.getSource('snow').setTiles(snowTiles(snowDate));snowLabel('Snow: loading...');stepping=false;},1200);
+  } else if(st===404){snowLabel('Snow: no data');}
+  else {snowLabel('Snow: no signal');}            // offline or slow: keep what is already drawn, never step back
 });
-// every 6 hours check for a newer day and swap it in without touching the map
+// every 6 hours, only if the layer is on, the page is open and online: swap in a newer day quietly
 setInterval(()=>{
+  if(!snowOn||document.visibilityState!=='visible'||!navigator.onLine||!map.getSource('snow'))return;
   const d=dayStr(2);
-  if(d!==snowDate&&map.getSource('snow')){snowBack=2;snowDate=d;map.getSource('snow').setTiles(snowTiles(d));snowLabel();}
+  if(d!==snowDate){snowBack=2;snowDate=d;map.getSource('snow').setTiles(snowTiles(d));snowLabel();}
 },6*3600*1000);
 // ---- live GPS ----
 let meMarker=null,first=true,lastPos=null;
