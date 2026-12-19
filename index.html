@@ -28,7 +28,7 @@
 <button id="plain" type="button">Plain</button>
 <button id="me" title="Center on me">&#9678;</button>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="snowmodel.js?v=1"></script>
+<script src="snowmodel.js?v=2"></script>
 <script>
 // Test page: free map (MapLibre + OpenStreetMap tiles) + live GPS dot + pins.
 // ===== DATA SOURCES: one place to see licences and what to swap for commercial use =====
@@ -188,7 +188,7 @@ async function runModel(){
       spotMarkers.push(new maplibregl.Marker({element:el}).setLngLat(ll)
         .setPopup(new maplibregl.Popup({offset:12}).setHTML('<b>Drift pocket #'+(i+1)+'</b><br>about '+s.cm+' cm, '+s.word+'<br><small>Prediction, not measured</small>')).addTo(map));
     });
-    modelText='Snow '+Math.round(w.H)+' cm, drifts to '+Math.round(pred.max)+' cm';
+    modelText=pred.c<0.15?'Snow '+Math.round(w.H)+' cm, little drifting yet':'Snow '+Math.round(w.H)+' cm, drifts to '+Math.round(pred.max)+' cm';
   }catch(err){console.warn('model',err);}
   tileBusy=false;snowLabel();
 }

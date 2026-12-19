@@ -4,7 +4,7 @@
 const DIRS=[[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1]]; // step toward wind source: N,NE,E,SE,S,SW,W,NW
 const CAP=1000;
 const PARAMS={keepCold:0.8,keepWarm:0.3,tCold:-5,tMild:0,thrCold:20,thrMild:30,thrWarm:40,
-  hourlyMove:0.08,shelterM:270,terrain:0.25};
+  hourlyMove:0.08,shelterM:270,terrain:0.25,fullDriftFrac:0.4};
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const kern=r=>(Math.min(r,3)/3)*Math.exp(-Math.max(0,r-3)/10); // r in 10 m units
 
@@ -62,6 +62,7 @@ function predict(prep,sim,H,P=PARAMS){
       }else sc[i]+=W[k];
     }
   }
+  const c=clamp(sumW/(P.fullDriftFrac*Math.max(H,1)),0,1); // little wind-moved snow = little pattern
   const vals=[];for(let i=0;i<N;i++)if(!obst[i]&&R[i]>0)vals.push(R[i]);
   vals.sort((a,b)=>a-b);const p97=vals.length?vals[Math.floor(vals.length*0.97)]:1;
   const depth=new Float32Array(N),firm=new Float32Array(N),dn=new Float32Array(N);
@@ -70,7 +71,7 @@ function predict(prep,sim,H,P=PARAMS){
     if(obst[i])continue;
     const s=sumW>1e-6?sc[i]/sumW:0;sc[i]=s;
     const d=p97>0?R[i]/p97:0;dn[i]=d;
-    depth[i]=s*3.5+(1-s)*(8+20*Math.pow(Math.min(d,1.5),0.8));
+    depth[i]=c*(s*3.5+(1-s)*(8+20*Math.pow(Math.min(d,1.5),0.8)))+(1-c)*8;
     if(cls[i]===0||cls[i]===4){sum+=depth[i];cnt++;}
   }
   const scale=cnt&&sum>0?H/(sum/cnt):0;let max=0;
@@ -79,9 +80,9 @@ function predict(prep,sim,H,P=PARAMS){
     depth[i]=Math.min(depth[i]*scale,4*H+4);if(depth[i]>max)max=depth[i];
     let md=CAP;for(let k=0;k<8;k++)if(du[k][i]<md)md=du[k][i];
     const near=clamp(1-md/60,0,1);
-    firm[i]=clamp(0.55+0.4*sc[i]-0.35*near+0.2*Math.min(dn[i],1.5),0.05,1);
+    firm[i]=clamp(0.55+c*(0.4*sc[i]+0.2*Math.min(dn[i],1.5))-0.35*near,0.05,1);
   }
-  return {depth,firm,dn,sc,H,max,n,N};
+  return {depth,firm,dn:c>0.05?dn:new Float32Array(N),sc,H,max,n,N,c};
 }
 
 function firmWord(f){return f<0.35?'soft, deep':f<0.6?'packed':'wind-hard';}
