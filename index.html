@@ -28,6 +28,10 @@
   #layers{display:none;flex-direction:column;gap:6px}#layers.open{display:flex}
   #legend{position:absolute;left:8px;bottom:calc(var(--nav) + 92px);z-index:5;background:#0f1720e6;color:#e7eef5;border-radius:12px;padding:7px 10px;font-size:11px;box-shadow:0 1px 6px #0006;min-width:150px}
   #legend .bar{height:8px;border-radius:4px;margin:5px 0 3px}#legend .ends{display:flex;justify-content:space-between;color:#b9c9d8}
+  .rate{display:flex;gap:6px;margin-top:8px}.rate button{flex:1;border:0;border-radius:10px;padding:8px 4px;font-size:12px;font-weight:600;background:#e8f0fe;color:#1a73e8}
+  #ask{position:fixed;left:12px;right:12px;bottom:calc(var(--nav) + 14px);z-index:20;background:#0f1720f5;color:#e7eef5;border-radius:16px;padding:12px 14px;box-shadow:0 2px 12px #0008;font-size:14px}
+  #ask div{display:flex;gap:8px;margin-top:10px}#ask button{flex:1;border:0;border-radius:12px;padding:10px 4px;font-size:13px;font-weight:700;background:#5bc0eb;color:#06121c}#ask button:nth-child(2){background:#ffb4a8}#ask button:nth-child(3){background:#2a3744;color:#cfdbe6}
+  #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--nav) + 70px);z-index:21;background:#0f1720f5;color:#e7eef5;padding:9px 14px;border-radius:14px;font-size:13px;opacity:0;transition:opacity .3s;pointer-events:none;max-width:85%;text-align:center}
   .sep{flex:none;height:1px;background:#ffffff40;margin:2px 8px}
   #sheet{position:fixed;left:0;right:0;bottom:var(--nav);z-index:12;max-height:46vh;overflow-y:auto;background:#0f1720f5;color:#e7eef5;border-radius:18px 18px 0 0;transform:translateY(105%);transition:transform .25s;padding:12px 14px 16px;box-sizing:border-box}
   #sheet.open{transform:none}
@@ -81,7 +85,7 @@
 <nav id="nav"><button data-tab="home" class="on"><span>&#127968;</span>Home</button><button data-tab="map"><span>&#128506;</span>Map</button><button data-tab="pins"><span>&#128205;</span>Pins</button><button data-tab="group"><span>&#128101;</span>Group</button></nav>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="snowmodel.js?v=16"></script>
+<script src="snowmodel.js?v=17"></script>
 <script>
 // Test page: free map (MapLibre + OpenStreetMap tiles) + live GPS dot + pins.
 // ===== DATA SOURCES: one place to see licences and what to swap for commercial use =====
@@ -228,7 +232,7 @@ async function runModel(){
     if(!fcOff){const lr=effRate();if(lr>0&&hrs.length){const l=hrs[hrs.length-1];l.snow=Math.max(l.snow,lr);}}
     const w={hours:hrs,H:(fcOff&&hrs[endIdx].depth!=null)?hrs[endIdx].depth:w0.H};
     const sim=SnowModel.simulate(w.hours),n=tileMeta.size,traps=pins.map(p=>SnowModel.lonLatToPixel(tileMeta.corners,n,p.lng,p.lat)).filter(t=>t.x>=0&&t.y>=0&&t.x<n&&t.y<n),pred=SnowModel.predict(prep,sim,w.H,traps);
-    cur={pred,spots:SnowModel.spots(prep,pred),n};
+    cur={pred,all:SnowModel.spots(prep,pred,60),spots:[],n};filterSpots();
     const fcLbl=fcOff?(fcOff<24?'In '+fcOff+' h: ':fcOff===24?'Tomorrow: ':'In '+(fcOff/24)+' days: '):'',hw=pred.hard>0.7?', wind-hard surface':pred.hard>0.45?', packed surface':', soft surface';
     modelText=fcLbl+(pred.c<0.15?'Snow '+Math.round(w.H)+' cm, little drifting yet':'Snow '+Math.round(w.H)+' cm, drifts to '+Math.round(pred.max)+' cm')+hw;
     paint();renderSpots();
@@ -247,6 +251,7 @@ function onPos(p){
   } else meMarker.setLngLat(lastPos);
   if(first){map.flyTo({center:lastPos,zoom:12});first=false;if(snowOn)loadDepth(lastPos[0],lastPos[1]);homeAt=0;if(document.getElementById('page-home').classList.contains('on'))homeLoad();}
   const kmh=speed!=null?(speed*3.6).toFixed(0)+' km/h':'-';
+  try{askNear(lat,lng);}catch(e){}
   bar.textContent='GPS: '+lat.toFixed(5)+', '+lng.toFixed(5)+'  |  accuracy '+Math.round(accuracy)+' m  |  speed '+kmh;
 }
 function onErr(e){bar.textContent='No GPS ('+e.message+'). Showing Dalmeny. Location needs https and permission.';}
@@ -274,7 +279,7 @@ function draw(p){
 }
 pins.forEach(draw);
 function addPin(lngLat){
-  const name=window.prompt?window.prompt('Name this pin','Good snow'):'Pin';
+  const name=window.prompt?window.prompt('Add a good snow spot. Name it:','Good snow'):'Pin';
   if(name===null)return;
   const p={id:Date.now(),lng:lngLat.lng,lat:lngLat.lat,name:name||'Pin'};
   pins.push(p);save();draw(p);
@@ -283,6 +288,40 @@ map.on('contextmenu',e=>addPin(e.lngLat));            // right-click on computer
 let t=null;                                           // long-press on phone
 map.on('touchstart',e=>{ if(e.points&&e.points.length>1)return; t=setTimeout(()=>addPin(e.lngLat),650); });
 ['touchend','touchmove','touchcancel','dragstart','zoomstart'].forEach(ev=>map.on(ev,()=>{clearTimeout(t);}));
+
+// ---- ratings (saved on this device only for now) ----
+// "Not good" hides that spot until about 5 cm of new snow falls. "Good snow" saves a permanent pin, which also teaches the model.
+let ratings=[],asked={};
+try{ratings=JSON.parse(localStorage.getItem('ratings')||'[]');asked=JSON.parse(localStorage.getItem('asked')||'{}');}catch(e){}
+const saveR=()=>{try{localStorage.setItem('ratings',JSON.stringify(ratings));localStorage.setItem('asked',JSON.stringify(asked));}catch(e){}};
+const BAD_RADIUS_M=80,BAD_RETURN_CM=5;
+function distM(a,b){const x=(b.lng-a.lng)*Math.cos((a.lat+b.lat)/2*Math.PI/180),y=b.lat-a.lat;return 6371000*Math.PI/180*Math.hypot(x,y);}
+function snowSince(t){let s=0;if(wCache)for(const x of wCache.w.hours){const ms=Date.parse(x.t);if(ms>t&&ms<=Date.now())s+=x.snow||0;}return s;}
+function badActive(){return ratings.filter(r=>r.v==='bad'&&snowSince(r.at)<BAD_RETURN_CM);}
+function toast(t){let el=document.getElementById('toast');if(!el){el=document.createElement('div');el.id='toast';document.body.appendChild(el);}
+  el.textContent=t;el.style.opacity=1;clearTimeout(el._t);el._t=setTimeout(()=>el.style.opacity=0,4500);}
+function filterSpots(){
+  if(!cur||!cur.all)return;const bad=badActive();
+  cur.all.forEach(s=>{if(!s.ll)s.ll=SnowModel.pixelToLonLat(tileMeta.corners,cur.n,s.x,s.y);});
+  cur.spots=cur.all.filter(s=>!bad.some(r=>distM({lat:r.lat,lng:r.lng},{lat:s.ll[1],lng:s.ll[0]})<=BAD_RADIUS_M)).slice(0,40);
+}
+function rateSpot(s,v){
+  const ll=s.ll||SnowModel.pixelToLonLat(tileMeta.corners,cur.n,s.x,s.y);
+  if(v==='bad'){ratings.push({id:Date.now(),lat:ll[1],lng:ll[0],at:Date.now(),v:'bad'});saveR();filterSpots();renderSpots();toast('Hidden until about '+BAD_RETURN_CM+' cm of new snow falls.');}
+  else{const p={id:Date.now(),lng:ll[0],lat:ll[1],name:'Good snow (rated)'};pins.push(p);save();draw(p);asked[s.x+','+s.y]=Date.now();saveR();tileBusy=false;runModel();toast('Saved as a good spot. It stays on the map.');}
+}
+function askNear(lat,lng){
+  if(!cur||!cur.spots||document.getElementById('ask'))return;
+  for(const s of cur.spots.slice(0,10)){
+    const k=s.x+','+s.y;if(asked[k]&&Date.now()-asked[k]<6*3600e3)continue;
+    if(distM({lat,lng},{lat:s.ll[1],lng:s.ll[0]})>60)continue;
+    asked[k]=Date.now();saveR();
+    const el=document.createElement('div');el.id='ask';
+    el.innerHTML='<b>How is the snow here?</b><div><button data-r="good">Good</button><button data-r="bad">Not good</button><button data-r="skip">Skip</button></div>';
+    el.querySelectorAll('button').forEach(b=>b.onclick=()=>{el.remove();if(b.dataset.r!=='skip')rateSpot(s,b.dataset.r);});
+    document.body.appendChild(el);break;
+  }
+}
 
 // ---- Tabs and Home page ----
 const TABS=['home','map','pins','group'];
@@ -424,7 +463,7 @@ function paint(){
 }
 const confCol=c=>c>=0.7?'#22d37a':c>=0.4?'#f5c542':'#9aa7b4';
 const confWord=c=>c>=0.7?'High':c>=0.4?'Medium':'Low';
-function spotHtml(s,i){return '<b>#'+(i+1)+' &middot; '+Math.round(s.conf*100)+'% ('+confWord(s.conf).toLowerCase()+' confidence)</b><br>about '+s.cm+' cm, '+s.word+(s.why.length?'<br><small>Why: '+s.why.join(', ')+'</small>':'')+'<br><small>Prediction, not measured</small>';}
+function spotHtml(s,i){return '<b>#'+(i+1)+' &middot; '+Math.round(s.conf*100)+'% ('+confWord(s.conf).toLowerCase()+' confidence)</b><br>about '+s.cm+' cm, '+s.word+(s.why.length?'<br><small>Why: '+s.why.join(', ')+'</small>':'')+'<br><small>Prediction, not measured</small><div class="rate"><button type="button" data-r="good">Good snow</button><button type="button" data-r="bad">Not good</button></div>';}
 function renderSpots(){
   spotMarkers.forEach(m=>m.remove());spotMarkers=[];
   if(!cur)return;
@@ -433,13 +472,14 @@ function renderSpots(){
     el.innerHTML='<b>'+(i+1)+'</b>';
     el.style.display=spotsOn?'':'none';
     s.ll=SnowModel.pixelToLonLat(tileMeta.corners,cur.n,s.x,s.y);
-    spotMarkers.push(new maplibregl.Marker({element:el}).setLngLat(s.ll).setPopup(new maplibregl.Popup({offset:14}).setHTML(spotHtml(s,i))).addTo(map));
+    const pop=new maplibregl.Popup({offset:14}).setHTML(spotHtml(s,i));pop.on('open',()=>pop.getElement().querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{pop.remove();rateSpot(s,b.dataset.r);}));
+    spotMarkers.push(new maplibregl.Marker({element:el}).setLngLat(s.ll).setPopup(pop).addTo(map));
   });
   renderSheet();
 }
 function renderSheet(){
   const b=document.getElementById('sheetBody');
-  const head='<div class="sh-h"><b>Top spots</b><span>'+(modelText||'')+'</span></div><div class="sh-note">Confidence is the model\'s own estimate. It has not been checked against real riding yet.</div>';
+  const head='<div class="sh-h"><b>Top spots</b><span>'+(modelText||'')+'</span></div><div class="sh-note">Predictions are not checked against riding yet. Rate a spot to correct it, or long-press the map to add a good spot.</div>';
   if(!cur||!cur.spots.length){b.innerHTML=head+'<div class="sh-row">No drift pockets found yet.</div>';return;}
   b.innerHTML=head+cur.spots.slice(0,15).map((s,i)=>'<div class="sh-row" data-i="'+i+'"><span class="rk" style="background:'+confCol(s.conf)+'">'+(i+1)+'</span><div><b>'+s.cm+' cm &middot; '+s.word+'</b><div class="sub">'+(s.why.join(', ')||'drift pocket')+'</div></div><span class="pc">'+Math.round(s.conf*100)+'%</span></div>').join('');
   b.querySelectorAll('.sh-row[data-i]').forEach(r=>r.onclick=()=>{
