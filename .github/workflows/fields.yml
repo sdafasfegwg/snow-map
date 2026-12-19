@@ -1,0 +1,20 @@
+name: Build fields
+on:
+  workflow_dispatch:
+    inputs:
+      scale: { description: "segmentation scale (higher = bigger fields)", default: "60" }
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install numpy rasterio pyproj pillow scipy scikit-image
+      - run: git pull
+      - run: python tools/build_fields.py dalmeny 52.35 -106.7833 12000 25 ${{ github.event.inputs.scale }}
+      - run: |
+          git config user.name "tile-bot"; git config user.email "tile-bot@users.noreply.github.com"
+          git add tiles; git commit -m "Rebuild dalmeny fields" || echo "no change"; git pull --rebase; git push
