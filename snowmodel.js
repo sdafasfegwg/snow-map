@@ -54,7 +54,7 @@ function simulate(hours,P=PARAMS){
 }
 
 // H = regional snow depth in cm from the weather model. Pattern comes from the drift model, total from H.
-function predict(prep,sim,H,P=PARAMS){
+function predict(prep,sim,H,traps=[],P=PARAMS){
   const {n,N,du,elev,obst,cls,ditch,hollow}=prep,W=sim.W,R=new Float32Array(N),sc=new Float32Array(N);
   let sumW=0;for(let k=0;k<8;k++)sumW+=W[k];
   const off=5;
@@ -70,6 +70,10 @@ function predict(prep,sim,H,P=PARAMS){
     }
   }
   if(sumW>1e-6)for(let i=0;i<N;i++)if(!obst[i]&&(ditch[i]||hollow[i]>0)){R[i]+=sumW*(P.ditch*ditch[i]+P.hollow*hollow[i]);sc[i]*=0.3;}
+  // riders' own pins mark known drift traps the land data cannot see (fences, small tree lines)
+  if(sumW>1e-6)for(const t of traps)for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){
+    const x=t.x+dx,y=t.y+dy,dd=Math.sqrt(dx*dx+dy*dy);if(x<0||y<0||x>=n||y>=n||dd>4)continue;
+    const j=y*n+x;if(!obst[j]){R[j]+=sumW*0.6*(1-dd/5);sc[j]*=0.2;}}
   const c=clamp(sumW/(P.fullDriftFrac*Math.max(H,1)),0,1); // little wind-moved snow = little pattern
   const vals=[];for(let i=0;i<N;i++)if(!obst[i]&&R[i]>0)vals.push(R[i]);
   vals.sort((a,b)=>a-b);const p97=vals.length?vals[Math.floor(vals.length*0.97)]:1;
@@ -123,10 +127,15 @@ function colorize(prep,pred){
 }
 
 // pixel (x,y) in the tile -> [lon,lat] using the 4 corner coordinates (TL,TR,BR,BL)
+// inverse of pixelToLonLat (flat approximation, fine over 12 km)
+function lonLatToPixel(c,n,lng,lat){
+  const ax=c[1][0]-c[0][0],ay=c[1][1]-c[0][1],bx=c[3][0]-c[0][0],by=c[3][1]-c[0][1],px=lng-c[0][0],py=lat-c[0][1],det=ax*by-ay*bx;
+  const u=(px*by-py*bx)/det,v=(ax*py-ay*px)/det;return {x:Math.floor(u*n),y:Math.floor(v*n)};
+}
 function pixelToLonLat(c,n,x,y){
   const u=(x+0.5)/n,v=(y+0.5)/n,m=(a,b)=>(1-u)*(1-v)*c[0][a]+u*(1-v)*c[1][a]+u*v*c[2][a]+(1-u)*v*c[3][a];
   return [m(0),m(1)];
 }
-root.SnowModel={PARAMS,prepare,simulate,predict,spots,colorize,pixelToLonLat,firmWord};
+root.SnowModel={PARAMS,prepare,simulate,predict,spots,colorize,pixelToLonLat,lonLatToPixel,firmWord};
 if(typeof module!=='undefined')module.exports=root.SnowModel;
 })(typeof window!=='undefined'?window:globalThis);

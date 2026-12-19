@@ -60,7 +60,7 @@
 <nav id="nav"><button data-tab="home" class="on"><span>&#127968;</span>Home</button><button data-tab="map"><span>&#128506;</span>Map</button><button data-tab="pins"><span>&#128205;</span>Pins</button><button data-tab="group"><span>&#128101;</span>Group</button></nav>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="snowmodel.js?v=5"></script>
+<script src="snowmodel.js?v=6"></script>
 <script>
 // Test page: free map (MapLibre + OpenStreetMap tiles) + live GPS dot + pins.
 // ===== DATA SOURCES: one place to see licences and what to swap for commercial use =====
@@ -204,7 +204,7 @@ async function runModel(){
     const w=await weatherForModel(tileMeta.center[0],tileMeta.center[1]);
     if(Date.now()-live.at>10*60000)await liveSnow(tileMeta.center[0],tileMeta.center[1]);
     {const lr=effRate();if(lr>0&&w.hours.length){const l=w.hours[w.hours.length-1];l.snow=Math.max(l.snow,lr);}}
-    const sim=SnowModel.simulate(w.hours),pred=SnowModel.predict(prep,sim,w.H),n=tileMeta.size;
+    const sim=SnowModel.simulate(w.hours),n=tileMeta.size,traps=pins.map(p=>SnowModel.lonLatToPixel(tileMeta.corners,n,p.lng,p.lat)).filter(t=>t.x>=0&&t.y>=0&&t.x<n&&t.y<n),pred=SnowModel.predict(prep,sim,w.H,traps);
     const cv=document.createElement('canvas');cv.width=cv.height=n;
     cv.getContext('2d').putImageData(new ImageData(SnowModel.colorize(prep,pred),n,n),0,0);
     const url=cv.toDataURL('image/png'),src=map.getSource('drift');
