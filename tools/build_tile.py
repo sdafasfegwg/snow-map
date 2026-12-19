@@ -66,6 +66,9 @@ try:
             reproject(rasterio.band(src, 1), part, dst_transform=tf5, dst_crs=crs, resampling=Resampling.average)
         h5 = np.maximum(h5, part); del part
     frac = (h5 >= 2.0).reshape(n, f, n, f).mean(axis=(1, 3)); del h5
+    pre = (cls == 1)
+    os.makedirs(f"tiles/{name}", exist_ok=True)
+    Image.fromarray(np.dstack([(frac * 255).astype(np.uint8), (pre * 255).astype(np.uint8), np.zeros((n, n), np.uint8)])).save(f"tiles/{name}/chm.png")  # for offline tuning of the threshold
     rows = (frac >= 0.12) & (cls == 0)
     cls[rows] = 1; chm_cells = int(rows.sum())
 except Exception as ex:
