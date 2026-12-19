@@ -63,7 +63,6 @@ typ[0] = 2
 print("fields", len(ids), "median cells", int(np.median(np.bincount(lab.ravel())[1:])), "grass fields", int((typ == 1).sum()))
 out = np.dstack([lab >> 8, lab & 255, typ[lab]]).astype(np.uint8)
 Image.fromarray(out, "RGB").save(f"tiles/{name}/fields.png")
-np.save(f"/tmp/f/lab.npy", lab)
 from skimage.segmentation import find_boundaries
 pv = np.clip((st[:, :, :3] if st.shape[2] >= 3 else np.dstack([st, st[:, :, :1]])) , 0, 0.9) / 0.9
 pv = (pv * 255).astype(np.uint8); bd = find_boundaries(lab, mode="inner")
