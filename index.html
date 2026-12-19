@@ -64,10 +64,19 @@ function tileUrl(layer,date,z,y,x){
   return 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/'+layer+'/default/'+date+'/GoogleMapsCompatible_Level8/'+z+'/'+y+'/'+x+'.png';
 }
 const snowBtn=document.getElementById('snow');
-function snowLabel(t){snowBtn.textContent=t||(snowOn?'Snow: '+(snowFound?snowFound.date:'...'):'Snow cover');snowBtn.className=snowOn?'on':'';}
+function snowAge(){return snowFound?Math.round((Date.now()-Date.parse(snowFound.date))/864e5):0;}
+function snowLabel(t){
+  let txt=t;
+  if(!txt){
+    if(!snowOn)txt='Snow cover';
+    else if(!snowFound)txt='Snow: ...';
+    else txt='Snow: '+snowFound.date.slice(5)+(snowAge()>4?' ('+snowAge()+' d old)':'');
+  }
+  snowBtn.textContent=txt;snowBtn.className=snowOn?'on':'';
+}
 async function discover(){
   let failed=0,asked=0;
-  for(let back=1;back<=10;back++){
+  for(let back=1;back<=40;back++){
     const date=dayStr(back);
     const res=await Promise.all(SNOW_LAYERS.map(async layer=>{
       try{const r=await fetch(tileUrl(layer,date,4,5,3));asked++;return r.ok?{layer,date}:null;}
