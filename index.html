@@ -15,6 +15,10 @@
   #snow.on{background:#cfe8ff}
   #plain{position:absolute;right:12px;bottom:calc(200px + var(--nav) - 58px);z-index:5;height:44px;padding:0 14px;border-radius:22px;border:0;background:#fff;font-size:14px;font-weight:600;box-shadow:0 2px 8px #0005}
   #plain.on{background:#cfe8ff}
+  #radar{position:absolute;right:12px;bottom:calc(252px + var(--nav) - 58px);z-index:5;height:44px;padding:0 14px;border-radius:22px;border:0;background:#fff;font-size:14px;font-weight:600;box-shadow:0 2px 8px #0005}
+  #radar.on{background:#cfe8ff}
+  .lv{border:0;border-radius:12px;padding:10px 2px;font-size:12px;font-weight:600;background:#e8f0fe;color:#1a73e8}
+  .lv.sel{background:#1a73e8;color:#fff}
   #me{position:absolute;right:12px;bottom:calc(34px + var(--nav) - 58px);z-index:5;width:52px;height:52px;border-radius:50%;border:0;background:#1a73e8;color:#fff;font-size:22px;box-shadow:0 2px 8px #0005}
   .dot{width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 2px #1a73e855,0 1px 6px #0006}
   .pin{width:16px;height:16px;border-radius:50% 50% 50% 0;background:#e8431a;border:2px solid #fff;transform:rotate(-45deg);box-shadow:0 1px 5px #0006}
@@ -48,8 +52,9 @@
 <button id="sat" type="button">Satellite</button>
 <button id="snow" type="button">Snow cover</button>
 <button id="plain" type="button">Plain</button>
+<button id="radar" type="button" class="on">Radar</button>
 <button id="me" title="Center on me">&#9678;</button>
-<div id="page-home" class="page on"><h1>Snow Home</h1><div id="homeBody" class="card">Loading weather...</div></div>
+<div id="page-home" class="page on"><h1>Snow Home</h1><div id="liveCard" class="card"></div><div id="homeBody" class="card">Loading weather...</div></div>
 <div id="page-pins" class="page"><h1>Pins</h1><div id="pinsBody" class="card"></div></div>
 <div id="page-group" class="page"><h1>Group</h1>
   <div class="card"><b>Coming soon</b><div class="day"><span>Login and groups</span><span class="muted">step 2</span></div><div class="day"><span>Shared pins</span><span class="muted">step 3</span></div><div class="day"><span>Live dots</span><span class="muted">step 4</span></div><div class="day"><span>Chat</span><span class="muted">step 5</span></div><div class="day"><span>Calls</span><span class="muted">last</span></div></div></div>
@@ -76,6 +81,8 @@ const SOURCES={
   terrain:{name:'Copernicus DEM GLO-30',commercialOk:true,
     credit:'Produced using Copernicus WorldDEM-30 &copy; DLR e.V. 2010-2014 and &copy; Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved',
     swap:'Check exact notice and disclaimer wording in the licence before launch.'},
+  radar:{name:'ECCC weather radar (GeoMet)',commercialOk:true,
+    credit:'Radar: Environment and Climate Change Canada (Open Government Licence - Canada)'},
   roads:{name:'OpenStreetMap data (ODbL)',commercialOk:true,
     credit:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
     swap:'Allowed with credit. If you publish the road database itself, share it under ODbL.'}
@@ -197,6 +204,8 @@ async function runModel(){
       prep=SnowModel.prepare(cx.getImageData(0,0,n,n).data,n,tileMeta.cellMeters);
     }
     const w=await weatherForModel(tileMeta.center[0],tileMeta.center[1]);
+    if(Date.now()-live.at>10*60000)await liveSnow(tileMeta.center[0],tileMeta.center[1]);
+    {const lr=effRate();if(lr>0&&w.hours.length){const l=w.hours[w.hours.length-1];l.snow=Math.max(l.snow,lr);}}
     const sim=SnowModel.simulate(w.hours),pred=SnowModel.predict(prep,sim,w.H),n=tileMeta.size;
     const cv=document.createElement('canvas');cv.width=cv.height=n;
     cv.getContext('2d').putImageData(new ImageData(SnowModel.colorize(prep,pred),n,n),0,0);
@@ -274,7 +283,7 @@ const TABS=['home','map','pins','group'];
 function showTab(t){
   TABS.forEach(x=>{const pg=document.getElementById('page-'+x);if(pg)pg.classList.toggle('on',x===t);});
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
-  ['bar','sat','snow','plain','me'].forEach(id=>document.getElementById(id).style.visibility=t==='map'?'':'hidden');
+  ['bar','sat','snow','plain','radar','me'].forEach(id=>document.getElementById(id).style.visibility=t==='map'?'':'hidden');
   if(t==='map')setTimeout(()=>map.resize(),30);
   if(t==='pins')renderPins();
   if(t==='home')homeLoad();
@@ -291,26 +300,28 @@ async function homeLoad(force){
     const W=SOURCES.weather;
     if(COMMERCIAL_MODE&&!W.commercialOk&&!W.apikey)throw new Error('weather key needed');
     const [lng,lat]=lastPos||DALMENY;
+    const livePromise=liveSnow(lng,lat);
     const url=W.base+'?latitude='+lat.toFixed(3)+'&longitude='+lng.toFixed(3)+'&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,snow_depth,snowfall'+
       '&hourly=snowfall&daily=weather_code,temperature_2m_max,temperature_2m_min,snowfall_sum,wind_speed_10m_max&past_days=1&forecast_days=7&wind_speed_unit=kmh&timezone=auto'+(W.apikey?'&apikey='+W.apikey:'');
     const r=await fetch(url);if(!r.ok)throw new Error('weather '+r.status);
     const d=await r.json(),c=d.current,h=d.hourly;
+    await livePromise;
     let past=0,next=0;
     for(let i=0;i<h.time.length;i++){const v=h.snowfall[i]||0;if(h.time[i]<=c.time){if(h.time[i]>prev24(c.time))past+=v;}else if(i<h.time.length&&h.time[i]<=next24(c.time))next+=v;}
     const todayMax=d.daily.temperature_2m_max[1],thr=todayMax<SnowModel.PARAMS.tCold?SnowModel.PARAMS.thrCold:todayMax<SnowModel.PARAMS.tMild?SnowModel.PARAMS.thrMild:SnowModel.PARAMS.thrWarm;
     const wmax=Math.max(d.daily.wind_speed_10m_max[1],d.daily.wind_speed_10m_max[2]||0);
-    const snowingNow=(c.snowfall||0)>0||[71,73,75,77,85,86].includes(c.weather_code);
+    const lr=effRate(),snowingNow=lr>=0.1||(c.snowfall||0)>0||[71,73,75,77,85,86].includes(c.weather_code);
     const outlook=(snowingNow||past>=1)&&wmax>=thr?'Fresh snow plus wind strong enough to move it: expect drifts to build behind trees and the town.':
       wmax>=thr?'Wind is strong enough to move snow. Check the Map tab for drift pockets.':
       (snowingNow||past>=1)?'Fresh snow, but wind is light so far. Snow stays loose and even.':'Quiet. Wind too light to drift snow (it starts near '+thr+' km/h at these temperatures).';
     const days=d.daily.time.map((t,i)=>i===0?null:'<div class="day"><span>'+(i===1?'Today':new Date(t+'T12:00').toLocaleDateString(undefined,{weekday:'short'}))+'</span><span>'+(WX[d.daily.weather_code[i]]||'')+'</span><span>'+r0(d.daily.temperature_2m_max[i])+' / '+r0(d.daily.temperature_2m_min[i])+'&deg; &nbsp; '+r1(d.daily.snowfall_sum[i])+' cm</span></div>').filter(Boolean).join('');
     box.className='';
     box.innerHTML='<div class="card hero"><div class="t">'+r0(c.temperature_2m)+'&deg;</div><div class="c">'+(snowingNow&&!/snow/i.test(WX[c.weather_code]||'')?'Snowing':(WX[c.weather_code]||''))+', feels like '+r0(c.apparent_temperature)+'&deg;</div><div class="muted" style="color:#dbe9f7">'+(lastPos?'Near you':'Dalmeny area')+'</div></div>'+
-      '<div class="card"><div class="grid"><div class="stat"><b>'+r0(c.snow_depth*100)+' cm</b><small>Snow on the ground</small></div><div class="stat"><b>'+r1(past)+' cm</b><small>Fell last 24 h</small></div><div class="stat"><b>'+r1(next)+' cm</b><small>Expected next 24 h</small></div><div class="stat"><b>'+r0(c.wind_speed_10m)+' km/h '+COMP[Math.round(c.wind_direction_10m/45)%8]+'</b><small>Wind (gusts '+r0(c.wind_gusts_10m)+')</small></div></div></div>'+
+      '<div class="card"><div class="grid"><div class="stat"><b>'+r0(c.snow_depth*100)+' cm</b><small>Snow on the ground</small></div><div class="stat"><b>'+r1(past)+' cm</b><small>Fell last 24 h</small></div><div class="stat"><b>'+r1(Math.max(next,lr*6))+' cm</b><small>Expected next 24 h'+(lr*6>next?' (live rate)':'')+'</small></div><div class="stat"><b>'+r0(c.wind_speed_10m)+' km/h '+COMP[Math.round(c.wind_direction_10m/45)%8]+'</b><small>Wind (gusts '+r0(c.wind_gusts_10m)+')</small></div></div></div>'+
       '<div class="card"><b>Riding outlook</b><div style="margin-top:6px">'+outlook+'</div>'+(modelText?'<div class="muted" style="margin-top:6px">Map: '+modelText+'</div>':'')+'</div>'+
       '<div class="card"><b>This week</b>'+days+'</div>'+
       '<div class="muted" style="padding:0 4px">'+SOURCES.weather.credit+'. Predictions are estimates, not measured.</div>';
-    homeAt=Date.now();
+    homeAt=Date.now();renderLive();
   }catch(err){box.className='card';box.textContent='No weather signal. Check your connection and pull the tab again.';console.warn(err);}
   homeBusy=false;
 }
@@ -335,6 +346,49 @@ function renderPins(){
     const bt=document.createElement('div');bt.append(go,del);row.append(nm,bt);box.append(row);
   });
 }
+// ---- Live snow: weather radar (Environment Canada) + rider report ----
+const LV=[{name:'no snow',rate:0},{name:'light snow',rate:0.3},{name:'moderate snow',rate:1},{name:'heavy snow',rate:2}];
+let live={rate:null,at:0},report=null,radarOn=true;
+try{report=JSON.parse(localStorage.getItem('report')||'null');}catch(e){}
+function effRate(){
+  const rad=(live.rate!==null&&Date.now()-live.at<20*60000)?live.rate:0;
+  const rep=(report&&Date.now()-report.at<90*60000)?LV[report.level].rate:0;
+  return Math.max(rad,rep);
+}
+async function liveSnow(lng,lat){
+  const ac=new AbortController(),to=setTimeout(()=>ac.abort(),7000);
+  try{
+    const d=0.01,bbox=(lat-d)+','+(lng-d)+','+(lat+d)+','+(lng+d);
+    const r=await fetch('https://geo.weather.gc.ca/geomet?service=WMS&version=1.3.0&request=GetFeatureInfo&layers=RADAR_1KM_RSNO&query_layers=RADAR_1KM_RSNO&crs=EPSG:4326&bbox='+bbox+'&width=101&height=101&i=50&j=50&info_format=application/json',{signal:ac.signal});
+    if(!r.ok)throw new Error('radar '+r.status);
+    const j=await r.json(),f=j.features&&j.features[0],props=f?f.properties||{}:{};
+    const v=Object.values(props).find(x=>typeof x==='number');
+    live={rate:v===undefined?0:Math.max(0,v),at:Date.now()}; // mm/h snow, about the same number in cm/h
+  }catch(e){console.warn('radar',e);}
+  clearTimeout(to);renderLive();
+}
+const ago=t=>{const m=Math.round((Date.now()-t)/60000);return m<2?'just now':m+' min ago';};
+function renderLive(){
+  const box=document.getElementById('liveCard'),lr=effRate();
+  const rad=live.rate===null?'Live radar not available right now.':'Radar: '+(live.rate>=0.1?'snowing about '+r1(live.rate)+' cm/h':'no snow detected here')+' ('+ago(live.at)+')';
+  const rep=report&&Date.now()-report.at<90*60000?'You reported '+LV[report.level].name+', '+ago(report.at):'';
+  box.innerHTML='<b>Right now</b><div style="margin:6px 0">'+rad+'</div>'+(lr>=0.1?'<div>If it keeps up for 6 hours: about '+r1(lr*6)+' cm more.</div>':'')+(rep?'<div class="muted">'+rep+'</div>':'')+
+    '<div class="muted" style="margin:10px 0 4px">What is it doing where you are?</div><div class="grid" style="grid-template-columns:repeat(4,1fr)">'+
+    LV.map((l,i)=>'<button class="lv'+(report&&Date.now()-report.at<90*60000&&report.level===i?' sel':'')+'" data-l="'+i+'">'+l.name.replace(' snow','')+'</button>').join('')+'</div>';
+  box.querySelectorAll('.lv').forEach(b=>b.onclick=()=>{
+    report={level:+b.dataset.l,at:Date.now()};try{localStorage.setItem('report',JSON.stringify(report));}catch(e){}
+    renderLive();homeAt=0;homeLoad(true);if(prep)runModel();
+  });
+}
+function radarTiles(){return ['https://geo.weather.gc.ca/geomet?service=WMS&version=1.3.0&request=GetMap&layers=RADAR_1KM_RSNO&styles=&format=image/png&transparent=true&crs=EPSG:3857&width=256&height=256&bbox={bbox-epsg-3857}&_t='+Math.floor(Date.now()/300000)];}
+map.on('load',()=>{
+  map.addSource('radar',{type:'raster',tiles:radarTiles(),tileSize:256,attribution:SOURCES.radar.credit});
+  map.addLayer({id:'radar',type:'raster',source:'radar',paint:{'raster-opacity':0.75,'raster-fade-duration':0},layout:{visibility:radarOn?'visible':'none'}});
+});
+document.getElementById('radar').onclick=()=>{radarOn=!radarOn;document.getElementById('radar').className=radarOn?'on':'';if(map.getLayer('radar'))map.setLayoutProperty('radar','visibility',radarOn?'visible':'none');};
+setInterval(()=>{const s=map.getSource('radar');if(s&&radarOn&&document.visibilityState==='visible')s.setTiles(radarTiles());},5*60000);
+renderLive();
+
 showTab('home');
 </script>
 </body>

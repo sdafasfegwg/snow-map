@@ -10,6 +10,7 @@ Set `COMMERCIAL_MODE=true` and anything not cleared for commercial use switches 
 | Satellite look | Esri World Imagery | No | Remove or replace. |
 | Trees and towns | ESA WorldCover | Yes, with credit | Keep the credit line. |
 | Terrain | Copernicus DEM GLO-30 | Yes, with notice | Check exact notice and disclaimer wording. |
+| Live radar | Environment Canada GeoMet | Yes, with credit (Open Government Licence - Canada) | Keep the credit line. |
 | Roads | OpenStreetMap data | Yes, with credit | Credit "OpenStreetMap contributors". Share-alike if the road database itself is published. |
 
 Not a lawyer: read each licence before launch.
