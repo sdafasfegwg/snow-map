@@ -1,0 +1,123 @@
+// Snow drift model v1. Runs on the phone, no server, no AI tokens. Pure maths over a static land tile.
+// Tunable numbers live in PARAMS (to be tuned later from rider feedback taps).
+(function(root){
+const DIRS=[[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1]]; // step toward wind source: N,NE,E,SE,S,SW,W,NW
+const CAP=1000;
+const PARAMS={keepCold:0.8,keepWarm:0.3,tCold:-5,tMild:0,thrCold:20,thrMild:30,thrWarm:40,
+  hourlyMove:0.08,shelterM:270,terrain:0.25};
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const kern=r=>(Math.min(r,3)/3)*Math.exp(-Math.max(0,r-3)/10); // r in 10 m units
+
+// One-time work per tile: land classes, elevation, and distance to the nearest tree/town upwind for 8 directions.
+function prepare(rgba,n,cell){
+  const N=n*n,cls=new Uint8Array(N),elev=new Float32Array(N),obst=new Uint8Array(N);
+  for(let i=0;i<N;i++){cls[i]=rgba[4*i];elev[i]=(rgba[4*i+1]*256+rgba[4*i+2])/10-100;obst[i]=(cls[i]===1||cls[i]===2)?1:0;}
+  const du=[];
+  for(let k=0;k<8;k++){
+    const [dx,dy]=DIRS[k],step=Math.round((dx&&dy?1.4142:1)*cell),a=new Uint16Array(N);
+    const y0=dy>0?n-1:0,y1=dy>0?-1:n,ys=dy>0?-1:1,x0=dx>0?n-1:0,x1=dx>0?-1:n,xs=dx>0?-1:1;
+    for(let y=y0;y!==y1;y+=ys)for(let x=x0;x!==x1;x+=xs){
+      const i=y*n+x;if(obst[i]){a[i]=0;continue;}
+      const nx=x+dx,ny=y+dy;
+      if(nx<0||ny<0||nx>=n||ny>=n){a[i]=CAP;continue;}
+      const v=a[ny*n+nx];a[i]=v>=CAP?CAP:Math.min(CAP,v+step);
+    }
+    du.push(a);
+  }
+  return {n,N,cell,cls,elev,obst,du};
+}
+
+// hours: [{t:'2026-12-18T14:00',snow:cm,temp:C,wind:km/h,dir:deg wind comes FROM}] oldest first, up to now.
+function simulate(hours,P=PARAMS){
+  const dmax={};hours.forEach(h=>{const d=h.t.slice(0,10);dmax[d]=Math.max(dmax[d]===undefined?-99:dmax[d],h.temp);});
+  let pool=0;const W=new Float64Array(8);
+  for(const h of hours){
+    const dm=dmax[h.t.slice(0,10)];
+    pool*=Math.pow(dm<0?P.keepCold:P.keepWarm,1/24);
+    pool+=h.snow||0;
+    const thr=dm<P.tCold?P.thrCold:dm<P.tMild?P.thrMild:P.thrWarm;
+    const w=clamp((h.wind-thr+10)/30,0,1);
+    if(w>0&&pool>0.01){
+      const m=pool*w*P.hourlyMove;pool-=m;
+      const s=(((h.dir%360)+360)%360)/45,k0=Math.floor(s)%8,f=s-Math.floor(s);
+      W[k0]+=m*(1-f);W[(k0+1)%8]+=m*f;
+    }
+  }
+  return {W,pool};
+}
+
+// H = regional snow depth in cm from the weather model. Pattern comes from the drift model, total from H.
+function predict(prep,sim,H,P=PARAMS){
+  const {n,N,du,elev,obst,cls}=prep,W=sim.W,R=new Float32Array(N),sc=new Float32Array(N);
+  let sumW=0;for(let k=0;k<8;k++)sumW+=W[k];
+  const off=5;
+  for(let k=0;k<8&&sumW>1e-6;k++){
+    if(W[k]<1e-6)continue;const [dx,dy]=DIRS[k],a=du[k];
+    for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      const i=y*n+x;if(obst[i])continue;const d=a[i];
+      if(d<=P.shelterM){
+        const ux=clamp(x+dx*off,0,n-1),uy=clamp(y+dy*off,0,n-1);
+        const terr=1+P.terrain*clamp((elev[uy*n+ux]-elev[i])/2,-1,1); // lee of a rise = more
+        R[i]+=W[k]*kern(d/10)*terr;
+      }else sc[i]+=W[k];
+    }
+  }
+  const vals=[];for(let i=0;i<N;i++)if(!obst[i]&&R[i]>0)vals.push(R[i]);
+  vals.sort((a,b)=>a-b);const p97=vals.length?vals[Math.floor(vals.length*0.97)]:1;
+  const depth=new Float32Array(N),firm=new Float32Array(N),dn=new Float32Array(N);
+  let sum=0,cnt=0;
+  for(let i=0;i<N;i++){
+    if(obst[i])continue;
+    const s=sumW>1e-6?sc[i]/sumW:0;sc[i]=s;
+    const d=p97>0?R[i]/p97:0;dn[i]=d;
+    depth[i]=s*3.5+(1-s)*(8+20*Math.pow(Math.min(d,1.5),0.8));
+    if(cls[i]===0||cls[i]===4){sum+=depth[i];cnt++;}
+  }
+  const scale=cnt&&sum>0?H/(sum/cnt):0;let max=0;
+  for(let i=0;i<N;i++){
+    if(obst[i]){depth[i]=0;continue;}
+    depth[i]=Math.min(depth[i]*scale,4*H+4);if(depth[i]>max)max=depth[i];
+    let md=CAP;for(let k=0;k<8;k++)if(du[k][i]<md)md=du[k][i];
+    const near=clamp(1-md/60,0,1);
+    firm[i]=clamp(0.55+0.4*sc[i]-0.35*near+0.2*Math.min(dn[i],1.5),0.05,1);
+  }
+  return {depth,firm,dn,sc,H,max,n,N};
+}
+
+function firmWord(f){return f<0.35?'soft, deep':f<0.6?'packed':'wind-hard';}
+
+// Best drift pockets, at least minSepM apart.
+function spots(prep,pred,count=12,minSepM=220){
+  const {n,cell,obst}=prep,idx=[];
+  for(let i=0;i<pred.N;i++)if(!obst[i]&&pred.dn[i]>=0.6)idx.push(i);
+  idx.sort((a,b)=>pred.dn[b]-pred.dn[a]);
+  const sep=minSepM/cell,out=[];
+  for(const i of idx){
+    const x=i%n,y=(i/n)|0;
+    if(out.some(o=>(o.x-x)**2+(o.y-y)**2<sep*sep))continue;
+    out.push({x,y,cm:Math.round(pred.depth[i]),firm:pred.firm[i],word:firmWord(pred.firm[i])});
+    if(out.length>=count)break;
+  }
+  return out;
+}
+
+const RAMP=[[219,238,255],[125,188,255],[61,139,255],[106,76,255],[176,32,255]];
+function colorize(prep,pred){
+  const {N,obst}=prep,out=new Uint8ClampedArray(N*4),H=Math.max(pred.H,0.5);
+  for(let i=0;i<N;i++){
+    if(obst[i]||pred.H<0.4)continue;
+    const t=clamp(pred.depth[i]/(H*2.2),0,1)*4,j=Math.min(3,Math.floor(t)),f=t-j,a=RAMP[j],b=RAMP[j+1];
+    out[4*i]=a[0]+(b[0]-a[0])*f;out[4*i+1]=a[1]+(b[1]-a[1])*f;out[4*i+2]=a[2]+(b[2]-a[2])*f;
+    out[4*i+3]=Math.round(255*(0.3+0.5*(t/4)));
+  }
+  return out;
+}
+
+// pixel (x,y) in the tile -> [lon,lat] using the 4 corner coordinates (TL,TR,BR,BL)
+function pixelToLonLat(c,n,x,y){
+  const u=(x+0.5)/n,v=(y+0.5)/n,m=(a,b)=>(1-u)*(1-v)*c[0][a]+u*(1-v)*c[1][a]+u*v*c[2][a]+(1-u)*v*c[3][a];
+  return [m(0),m(1)];
+}
+root.SnowModel={PARAMS,prepare,simulate,predict,spots,colorize,pixelToLonLat,firmWord};
+if(typeof module!=='undefined')module.exports=root.SnowModel;
+})(typeof window!=='undefined'?window:globalThis);

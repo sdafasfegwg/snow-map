@@ -28,8 +28,31 @@
 <button id="plain" type="button">Plain</button>
 <button id="me" title="Center on me">&#9678;</button>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="snowmodel.js?v=1"></script>
 <script>
 // Test page: free map (MapLibre + OpenStreetMap tiles) + live GPS dot + pins.
+// ===== DATA SOURCES: one place to see licences and what to swap for commercial use =====
+// Set COMMERCIAL_MODE=true when the app earns money. Anything with commercialOk:false is then switched off
+// until you replace it (see "swap"). Full checklist: COMMERCIAL.md
+const COMMERCIAL_MODE=false;
+const SOURCES={
+  weather:{name:'Open-Meteo',commercialOk:false,base:'https://api.open-meteo.com/v1/forecast',apikey:null,
+    credit:'<a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a>',
+    swap:'Paid plan: base="https://customer-api.open-meteo.com/v1/forecast" and set apikey.'},
+  baseMap:{name:'OpenStreetMap tile server',commercialOk:false,
+    swap:'Self-host a Protomaps PMTiles file (data is OK to use, their free server is not).'},
+  satellite:{name:'Esri World Imagery',commercialOk:false,
+    swap:'Remove, or use an imagery provider whose licence allows it.'},
+  land:{name:'ESA WorldCover (trees, towns)',commercialOk:true,
+    credit:'&copy; ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium'},
+  terrain:{name:'Copernicus DEM GLO-30',commercialOk:true,
+    credit:'Produced using Copernicus WorldDEM-30 &copy; DLR e.V. 2010-2014 and &copy; Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved',
+    swap:'Check exact notice and disclaimer wording in the licence before launch.'},
+  roads:{name:'OpenStreetMap data (ODbL)',commercialOk:true,
+    credit:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>',
+    swap:'Allowed with credit. If you publish the road database itself, share it under ODbL.'}
+};
+console.table(Object.values(SOURCES).map(v=>({source:v.name,commercialOk:v.commercialOk,swap:v.swap||''})));
 const DALMENY=[-106.7833,52.35];
 const bar=document.getElementById('bar');
 const map=new maplibregl.Map({
@@ -47,19 +70,22 @@ map.addControl(new maplibregl.ScaleControl({unit:'metric'}),'bottom-left');
 
 let satOn=false,plain=false;
 function applyBase(){
-  map.setLayoutProperty('osm','visibility',(!plain&&!satOn)?'visible':'none');
-  map.setLayoutProperty('sat','visibility',(!plain&&satOn)?'visible':'none');
-  map.setLayoutProperty('bg','visibility',plain?'visible':'none');
-  document.getElementById('sat').textContent=satOn?'Map':'Satellite';
+  const noOsm=COMMERCIAL_MODE&&!SOURCES.baseMap.commercialOk,noSat=COMMERCIAL_MODE&&!SOURCES.satellite.commercialOk;
+  const pl=plain||noOsm,sa=satOn&&!noSat;
+  map.setLayoutProperty('osm','visibility',(!pl&&!sa)?'visible':'none');
+  map.setLayoutProperty('sat','visibility',(!pl&&sa)?'visible':'none');
+  map.setLayoutProperty('bg','visibility',pl?'visible':'none');
+  document.getElementById('sat').style.display=noSat?'none':'';
+  document.getElementById('sat').textContent=sa?'Map':'Satellite';
   document.getElementById('plain').className=plain?'on':'';
 }
 document.getElementById('sat').onclick=()=>{satOn=!satOn;plain=false;applyBase();};
 document.getElementById('plain').onclick=()=>{plain=!plain;applyBase();};
 // ---- Snow depth now (weather model, low detail, free: Open-Meteo) ----
 // One small request for a 5x5 grid (about 45 km square) around you. No satellite needed, always current.
-let snowOn=true,depthText='Snow: loading...',depthBusy=false,depthCenter=null;
+let snowOn=true,depthText='Snow: loading...',depthBusy=false,depthCenter=null,modelText='';
 const snowBtn=document.getElementById('snow');
-function snowLabel(t){snowBtn.textContent=t||(snowOn?depthText:'Snow depth');snowBtn.className=snowOn?'on':'';}
+function snowLabel(t){snowBtn.textContent=t||(snowOn?(modelText||depthText):'Snow depth');snowBtn.className=snowOn?'on':'';}
 function gridPoints(lng,lat){
   const pts=[];
   for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)pts.push([+(lng+j*0.16).toFixed(3),+(lat+i*0.1).toFixed(3)]);
@@ -70,9 +96,10 @@ async function loadDepth(lng,lat){
   depthBusy=true;depthText='Snow: loading...';snowLabel();
   try{
     const pts=gridPoints(lng,lat);
-    const url='https://api.open-meteo.com/v1/forecast?latitude='+pts.map(p=>p[1]).join(',')+
+    if(COMMERCIAL_MODE&&!SOURCES.weather.commercialOk&&!SOURCES.weather.apikey)throw new Error('weather key needed');
+    const url=SOURCES.weather.base+'?latitude='+pts.map(p=>p[1]).join(',')+
       '&longitude='+pts.map(p=>p[0]).join(',')+
-      '&current=snow_depth&daily=snowfall_sum&past_days=7&forecast_days=1&timezone=auto';
+      '&current=snow_depth&daily=snowfall_sum&past_days=7&forecast_days=1&timezone=auto'+(SOURCES.weather.apikey?'&apikey='+SOURCES.weather.apikey:'');
     const r=await fetch(url);
     if(!r.ok)throw new Error('status '+r.status);
     const data=await r.json();
@@ -83,13 +110,13 @@ async function loadDepth(lng,lat){
     const gj={type:'FeatureCollection',features:feats};
     if(map.getSource('depth'))map.getSource('depth').setData(gj);
     else{
-      map.addSource('depth',{type:'geojson',data:gj,attribution:'<a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a>'});
+      map.addSource('depth',{type:'geojson',data:gj,attribution:SOURCES.weather.credit});
       map.addLayer({id:'depth',type:'circle',source:'depth',
         layout:{visibility:snowOn?'visible':'none'},
         paint:{
           'circle-radius':['interpolate',['exponential',2],['zoom'],6,4,14,1020],  // about 6 km wide at any zoom
           'circle-blur':0.9,'circle-opacity':0.55,
-          'circle-color':['interpolate',['linear'],['get','cm'],0,'#c9d1d9',1,'#bfe0ff',5,'#7dbcff',15,'#3d8bff',30,'#6a4cff',60,'#b020ff']}});
+          'circle-color':['interpolate',['linear'],['get','cm'],0,'#c9d1d9',1,'#bfe0ff',5,'#7dbcff',15,'#3d8bff',30,'#6a4cff',60,'#b020ff']}},map.getLayer('drift')?'drift':undefined);
     }
     const c=feats[12].properties;
     depthText='Snow '+c.cm+' cm here, 7d fell '+c.week+' cm';
@@ -100,10 +127,13 @@ async function loadDepth(lng,lat){
 function setSnow(on){
   snowOn=on;
   if(map.getLayer('depth'))map.setLayoutProperty('depth','visibility',on?'visible':'none');
+  if(map.getLayer('drift'))map.setLayoutProperty('drift','visibility',on?'visible':'none');
+  spotMarkers.forEach(m=>m.getElement().style.display=on?'':'none');
+  if(on&&!prep)runModel();
   snowLabel();
 }
 snowBtn.onclick=()=>setSnow(!snowOn);
-map.on('load',()=>{const c=map.getCenter();loadDepth(c.lng,c.lat);});
+map.on('load',()=>{const c=map.getCenter();loadDepth(c.lng,c.lat);runModel();});
 // load a new area only after you move well away from the last one (saves mobile data)
 map.on('moveend',()=>{
   if(!snowOn||!depthCenter)return;
@@ -112,8 +142,56 @@ map.on('moveend',()=>{
 });
 // refresh every 3 hours, only if the layer is on, the page is open and online
 setInterval(()=>{
-  if(snowOn&&document.visibilityState==='visible'&&navigator.onLine&&depthCenter)loadDepth(depthCenter[0],depthCenter[1]);
+  if(snowOn&&document.visibilityState==='visible'&&navigator.onLine&&depthCenter){loadDepth(depthCenter[0],depthCenter[1]);runModel();}
 },3*3600*1000);
+
+// ---- Drift prediction: static land tile (built once by a GitHub Action) + weather, maths runs on the phone ----
+const TILE='dalmeny';let tileMeta=null,prep=null,spotMarkers=[],tileBusy=false;
+function loadImg(url){return new Promise((ok,no)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=no;im.src=url;});}
+async function weatherForModel(lng,lat){
+  const W=SOURCES.weather;
+  if(COMMERCIAL_MODE&&!W.commercialOk&&!W.apikey)throw new Error('weather key needed');
+  const url=W.base+'?latitude='+lat+'&longitude='+lng+'&hourly=snowfall,temperature_2m,wind_speed_10m,wind_direction_10m&current=snow_depth&past_days=14&forecast_days=1&wind_speed_unit=kmh&timezone=auto'+(W.apikey?'&apikey='+W.apikey:'');
+  const r=await fetch(url);if(!r.ok)throw new Error('weather '+r.status);
+  const d=await r.json(),now=d.current.time,h=d.hourly,hours=[];
+  for(let i=0;i<h.time.length;i++){if(h.time[i]>now)break;
+    hours.push({t:h.time[i],snow:h.snowfall[i]||0,temp:h.temperature_2m[i]??0,wind:h.wind_speed_10m[i]||0,dir:h.wind_direction_10m[i]||0});}
+  return {hours,H:(d.current.snow_depth||0)*100};
+}
+async function runModel(){
+  if(tileBusy)return;tileBusy=true;
+  try{
+    if(!prep){
+      tileMeta=await (await fetch('tiles/'+TILE+'/meta.json')).json();
+      const im=await loadImg('tiles/'+TILE+'/land.png?b='+tileMeta.built),n=tileMeta.size;
+      const cv=document.createElement('canvas');cv.width=cv.height=n;
+      const cx=cv.getContext('2d',{willReadFrequently:true});cx.drawImage(im,0,0);
+      prep=SnowModel.prepare(cx.getImageData(0,0,n,n).data,n,tileMeta.cellMeters);
+    }
+    const w=await weatherForModel(tileMeta.center[0],tileMeta.center[1]);
+    const sim=SnowModel.simulate(w.hours),pred=SnowModel.predict(prep,sim,w.H),n=tileMeta.size;
+    const cv=document.createElement('canvas');cv.width=cv.height=n;
+    cv.getContext('2d').putImageData(new ImageData(SnowModel.colorize(prep,pred),n,n),0,0);
+    const url=cv.toDataURL('image/png'),src=map.getSource('drift');
+    if(src)src.updateImage({url,coordinates:tileMeta.corners});
+    else{
+      map.addSource('drift',{type:'image',url,coordinates:tileMeta.corners,
+        attribution:[SOURCES.land.credit,SOURCES.terrain.credit,SOURCES.roads.credit].join(' | ')});
+      map.addLayer({id:'drift',type:'raster',source:'drift',paint:{'raster-opacity':1,'raster-fade-duration':0},
+        layout:{visibility:snowOn?'visible':'none'}});
+    }
+    spotMarkers.forEach(m=>m.remove());spotMarkers=[];
+    SnowModel.spots(prep,pred).forEach((s,i)=>{
+      const el=document.createElement('div');
+      el.style.cssText='width:16px;height:16px;border-radius:50%;background:#b020ff;border:2px solid #fff;box-shadow:0 1px 4px #0008;display:'+(snowOn?'':'none');
+      const ll=SnowModel.pixelToLonLat(tileMeta.corners,n,s.x,s.y);
+      spotMarkers.push(new maplibregl.Marker({element:el}).setLngLat(ll)
+        .setPopup(new maplibregl.Popup({offset:12}).setHTML('<b>Drift pocket #'+(i+1)+'</b><br>about '+s.cm+' cm, '+s.word+'<br><small>Prediction, not measured</small>')).addTo(map));
+    });
+    modelText='Snow '+Math.round(w.H)+' cm, drifts to '+Math.round(pred.max)+' cm';
+  }catch(err){console.warn('model',err);}
+  tileBusy=false;snowLabel();
+}
 // ---- live GPS ----
 let meMarker=null,first=true,lastPos=null;
 function onPos(p){
