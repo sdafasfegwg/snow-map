@@ -69,7 +69,7 @@ try:
     pre = (cls == 1)
     os.makedirs(f"tiles/{name}", exist_ok=True)
     Image.fromarray(np.dstack([(frac * 255).astype(np.uint8), (pre * 255).astype(np.uint8), np.zeros((n, n), np.uint8)])).save(f"tiles/{name}/chm.png")  # for offline tuning of the threshold
-    rows = (frac >= 0.12) & (cls == 0)
+    rows = (frac >= 0.40) & (cls == 0)
     cls[rows] = 1; chm_cells = int(rows.sum())
 except Exception as ex:
     print("canopy height skipped:", ex)
