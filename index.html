@@ -28,6 +28,7 @@
   #layers{display:none;flex-direction:column;gap:6px}#layers.open{display:flex}
   #legend{position:absolute;left:8px;bottom:calc(var(--nav) + 92px);z-index:5;background:#0f1720e6;color:#e7eef5;border-radius:12px;padding:7px 10px;font-size:11px;box-shadow:0 1px 6px #0006;min-width:150px}
   #legend .bar{height:8px;border-radius:4px;margin:5px 0 3px}#legend .ends{display:flex;justify-content:space-between;color:#b9c9d8}
+  .badx{width:20px;height:20px;border-radius:50%;background:#e5484d;color:#fff;font:700 12px/20px sans-serif;text-align:center;border:2px solid #fff;box-shadow:0 1px 4px #0008}
   .rate{display:flex;gap:6px;margin-top:8px}.rate button{flex:1;border:0;border-radius:10px;padding:8px 4px;font-size:12px;font-weight:600;background:#e8f0fe;color:#1a73e8}
   #ask{position:fixed;left:12px;right:12px;bottom:calc(var(--nav) + 14px);z-index:20;background:#0f1720f5;color:#e7eef5;border-radius:16px;padding:12px 14px;box-shadow:0 2px 12px #0008;font-size:14px}
   #ask div{display:flex;gap:8px;margin-top:10px}#ask button{flex:1;border:0;border-radius:12px;padding:10px 4px;font-size:13px;font-weight:700;background:#5bc0eb;color:#06121c}#ask button:nth-child(2){background:#ffb4a8}#ask button:nth-child(3){background:#2a3744;color:#cfdbe6}
@@ -74,7 +75,7 @@
 <div id="map"></div>
 <button id="sideTab" type="button" title="Hide or show controls">&#9656;</button>
 <div id="when"><button class="w on" data-fc="0">Now</button><button class="w" data-fc="6">6 h</button><button class="w" data-fc="24">Tomorrow</button><button class="w" data-fc="48">2 days</button></div>
-<div id="chips"><button id="snow" class="chip" type="button">Top spots</button><span class="sep"></span><button class="chip on" data-mode="score">Best spots</button><button class="chip" data-mode="depth">Depth</button><button class="chip" data-mode="firm">Firmness</button><span class="sep"></span><button id="layersBtn" class="chip" type="button">Layers</button><div id="layers"><button id="sat" class="chip" type="button">Satellite</button><button id="radar" class="chip on" type="button">Radar</button><button id="spotsBtn" class="chip on" type="button">Spot markers</button><button class="chip" data-mode="off">Colours off</button></div></div>
+<div id="chips"><button id="snow" class="chip" type="button">Top spots</button><button id="viewBtn" class="chip" type="button">Show: Top 5</button><span class="sep"></span><button class="chip on" data-mode="score">Best spots</button><button class="chip" data-mode="depth">Depth</button><button class="chip" data-mode="firm">Firmness</button><span class="sep"></span><button id="layersBtn" class="chip" type="button">Layers</button><div id="layers"><button id="sat" class="chip" type="button">Satellite</button><button id="radar" class="chip on" type="button">Radar</button><button id="spotsBtn" class="chip on" type="button">Spot markers</button><button id="copyRat" class="chip" type="button">Copy my ratings</button><button class="chip" data-mode="off">Colours off</button></div></div>
 <div id="legend"></div>
 <div id="sheet"><div id="sheetBody"></div></div>
 <button id="me" title="Center on me">&#9678;</button>
@@ -303,11 +304,12 @@ function toast(t){let el=document.getElementById('toast');if(!el){el=document.cr
 function filterSpots(){
   if(!cur||!cur.all)return;const bad=badActive();
   cur.all.forEach(s=>{if(!s.ll)s.ll=SnowModel.pixelToLonLat(tileMeta.corners,cur.n,s.x,s.y);});
-  cur.spots=cur.all.filter(s=>!bad.some(r=>distM({lat:r.lat,lng:r.lng},{lat:s.ll[1],lng:s.ll[0]})<=BAD_RADIUS_M)).slice(0,40);
+  cur.spots=cur.all.filter(s=>!bad.some(r=>distM({lat:r.lat,lng:r.lng},{lat:s.ll[1],lng:s.ll[0]})<=BAD_RADIUS_M)).slice(0,60);
+  cur.spots.forEach((s,i)=>s.rank=i+1);
 }
 function rateSpot(s,v){
   const ll=s.ll||SnowModel.pixelToLonLat(tileMeta.corners,cur.n,s.x,s.y);
-  if(v==='bad'){ratings.push({id:Date.now(),lat:ll[1],lng:ll[0],at:Date.now(),v:'bad'});saveR();filterSpots();renderSpots();toast('Hidden until about '+BAD_RETURN_CM+' cm of new snow falls.');}
+  if(v==='bad'){ratings.push({id:Date.now(),lat:ll[1],lng:ll[0],at:Date.now(),v:'bad',cm:s.cm,conf:Math.round(s.conf*100),why:(s.why||[]).join(', ')});saveR();filterSpots();renderSpots();toast('Saved as not good. Hidden until about '+BAD_RETURN_CM+' cm of new snow falls.');}
   else{const p={id:Date.now(),lng:ll[0],lat:ll[1],name:'Good snow (rated)'};pins.push(p);save();draw(p);asked[s.x+','+s.y]=Date.now();saveR();tileBusy=false;runModel();toast('Saved as a good spot. It stays on the map.');}
 }
 function askNear(lat,lng){
@@ -463,27 +465,45 @@ function paint(){
 }
 const confCol=c=>c>=0.7?'#22d37a':c>=0.4?'#f5c542':'#9aa7b4';
 const confWord=c=>c>=0.7?'High':c>=0.4?'Medium':'Low';
-function spotHtml(s,i){return '<b>#'+(i+1)+' &middot; '+Math.round(s.conf*100)+'% ('+confWord(s.conf).toLowerCase()+' confidence)</b><br>about '+s.cm+' cm, '+s.word+(s.why.length?'<br><small>Why: '+s.why.join(', ')+'</small>':'')+'<br><small>Prediction, not measured</small><div class="rate"><button type="button" data-r="good">Good snow</button><button type="button" data-r="bad">Not good</button></div>';}
+function spotHtml(s,i){return '<b>#'+s.rank+' &middot; '+Math.round(s.conf*100)+'% ('+confWord(s.conf).toLowerCase()+' confidence)</b><br>about '+s.cm+' cm, '+s.word+(s.why.length?'<br><small>Why: '+s.why.join(', ')+'</small>':'')+(s.dkm!=null?'<br><small>'+s.dkm.toFixed(1)+' km away</small>':'')+'<br><small>Prediction, not measured</small><div class="rate"><button type="button" data-r="good">Good snow</button><button type="button" data-r="bad">Not good</button></div>';}
+let viewMode='top5',badMarkers=[];
+function viewList(){
+  if(!cur)return [];
+  const c=lastPos?{lat:lastPos[1],lng:lastPos[0]}:{lat:map.getCenter().lat,lng:map.getCenter().lng};
+  cur.spots.forEach(s=>{s.dkm=distM(c,{lat:s.ll[1],lng:s.ll[0]})/1000;});
+  if(viewMode==='all')return cur.spots.slice();
+  if(viewMode==='closest')return cur.spots.slice().sort((a,b)=>a.dkm-b.dkm).slice(0,10);
+  cur.spots.forEach(s=>{s.dkm=null;});return cur.spots.slice(0,5);
+}
+function renderBad(){
+  badMarkers.forEach(m=>m.remove());badMarkers=[];
+  ratings.filter(r=>r.v==='bad').forEach(r=>{
+    const el=document.createElement('div');el.className='badx';el.textContent='\u2715';el.style.display=spotsOn?'':'none';
+    const pop=new maplibregl.Popup({offset:10}).setHTML('<b>You marked this not good</b><br><small>'+new Date(r.at).toLocaleString()+'</small>');
+    badMarkers.push(new maplibregl.Marker({element:el}).setLngLat([r.lng,r.lat]).setPopup(pop).addTo(map));
+  });
+}
 function renderSpots(){
   spotMarkers.forEach(m=>m.remove());spotMarkers=[];
   if(!cur)return;
-  cur.spots.slice(0,5).forEach((s,i)=>{
+  cur.spots.forEach(s=>{s.ll=SnowModel.pixelToLonLat(tileMeta.corners,cur.n,s.x,s.y);});
+  cur.view=viewList();
+  cur.view.forEach((s,i)=>{
     const el=document.createElement('div');el.className='spot';el.style.background=confCol(s.conf);
-    el.innerHTML='<b>'+(i+1)+'</b>';
+    el.innerHTML='<b>'+s.rank+'</b>';
     el.style.display=spotsOn?'':'none';
-    s.ll=SnowModel.pixelToLonLat(tileMeta.corners,cur.n,s.x,s.y);
     const pop=new maplibregl.Popup({offset:14}).setHTML(spotHtml(s,i));pop.on('open',()=>pop.getElement().querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{pop.remove();rateSpot(s,b.dataset.r);}));
     spotMarkers.push(new maplibregl.Marker({element:el}).setLngLat(s.ll).setPopup(pop).addTo(map));
   });
-  renderSheet();
+  renderBad();renderSheet();
 }
 function renderSheet(){
   const b=document.getElementById('sheetBody');
-  const head='<div class="sh-h"><b>Top spots</b><span>'+(modelText||'')+'</span></div><div class="sh-note">Predictions are not checked against riding yet. Rate a spot to correct it, or long-press the map to add a good spot.</div>';
-  if(!cur||!cur.spots.length){b.innerHTML=head+'<div class="sh-row">No drift pockets found yet.</div>';return;}
-  b.innerHTML=head+cur.spots.slice(0,15).map((s,i)=>'<div class="sh-row" data-i="'+i+'"><span class="rk" style="background:'+confCol(s.conf)+'">'+(i+1)+'</span><div><b>'+s.cm+' cm &middot; '+s.word+'</b><div class="sub">'+(s.why.join(', ')||'drift pocket')+'</div></div><span class="pc">'+Math.round(s.conf*100)+'%</span></div>').join('');
+  const head='<div class="sh-h"><b>'+({top5:'Top 5 spots',closest:'Closest 10 spots',all:'All spots'})[viewMode]+'</b><span>'+(modelText||'')+'</span></div><div class="sh-note">Predictions are not checked against riding yet. Rate a spot to correct it, or long-press the map to add a good spot.</div>';
+  if(!cur||!cur.spots.length||!cur.view){b.innerHTML=head+'<div class="sh-row">No drift pockets found yet.</div>';return;}
+  b.innerHTML=head+cur.view.map((s,i)=>'<div class="sh-row" data-i="'+i+'"><span class="rk" style="background:'+confCol(s.conf)+'">'+s.rank+'</span><div><b>'+s.cm+' cm &middot; '+s.word+'</b><div class="sub">'+(s.why.join(', ')||'drift pocket')+'</div></div><span class="pc">'+(s.dkm!=null?s.dkm.toFixed(1)+' km':Math.round(s.conf*100)+'%')+'</span></div>').join('');
   b.querySelectorAll('.sh-row[data-i]').forEach(r=>r.onclick=()=>{
-    const i=+r.dataset.i,s=cur.spots[i];document.getElementById('sheet').classList.remove('open');
+    const i=+r.dataset.i,s=cur.view[i];document.getElementById('sheet').classList.remove('open');
     map.flyTo({center:s.ll,zoom:16});const pp=spotMarkers[i].getPopup();if(!pp.isOpen())spotMarkers[i].togglePopup();});
 }
 document.querySelectorAll('#when [data-fc]').forEach(b=>b.onclick=()=>{fcOff=+b.dataset.fc;document.querySelectorAll('#when [data-fc]').forEach(x=>x.classList.toggle('on',x===b));tileBusy=false;runModel();});
@@ -496,7 +516,16 @@ document.getElementById('sideTab').onclick=function(){
   if(h)document.getElementById('sheet').classList.remove('open');};
 document.getElementById('spotsBtn').onclick=()=>{
   spotsOn=!spotsOn;document.getElementById('spotsBtn').classList.toggle('on',spotsOn);
-  spotMarkers.forEach(m=>m.getElement().style.display=spotsOn?'':'none');};
+  spotMarkers.concat(badMarkers).forEach(m=>m.getElement().style.display=spotsOn?'':'none');};
+document.getElementById('viewBtn').onclick=function(){
+  viewMode=viewMode==='top5'?'closest':viewMode==='closest'?'all':'top5';
+  this.textContent='Show: '+({top5:'Top 5',closest:'Closest',all:'All'})[viewMode];
+  if(viewMode==='closest'&&!lastPos)toast('No GPS yet, so closest to the map centre.');
+  renderSpots();};
+document.getElementById('copyRat').onclick=function(){
+  const f=r=>(r.v==='bad'?'Not good':'Good snow')+': '+r.lat.toFixed(5)+', '+r.lng.toFixed(5)+' ('+new Date(r.at).toLocaleDateString()+(r.cm?', predicted '+r.cm+' cm, '+r.conf+'%':'')+')';
+  const t=ratings.length?ratings.map(f).join('\n'):'No ratings yet.';
+  const b=this;(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>b.textContent='Copied. Paste in chat').catch(()=>{b.textContent='Copy failed';prompt('Copy this:',t);});};
 
 showTab('home');
 </script>
