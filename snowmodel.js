@@ -4,7 +4,7 @@
 const DIRS=[[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1]]; // step toward wind source: N,NE,E,SE,S,SW,W,NW
 const CAP=1000;
 const PARAMS={keepCold:0.8,keepWarm:0.3,tCold:-5,tMild:0,thrCold:20,thrMild:30,thrWarm:40,
-  hourlyMove:0.08,shelterM:150,terrain:0.25,fullDriftFrac:0.4,ditch:0.8,hollow:0.5};
+  hourlyMove:0.08,shelterM:150,terrain:0.25,fullDriftFrac:0.4,ditch:0.8,hollow:0.5,hwyKeepOutM:400};
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const kern=r=>(Math.min(r,3)/3)*Math.exp(-Math.max(0,r-3)/10); // r in 10 m units
 
@@ -24,6 +24,10 @@ function prepare(rgba,n,cell){
   {const rowd=new Uint8Array(N);
    for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(cls[y*n+x]===2)for(let d=-tr;d<=tr;d++){const xx=x+d;if(xx>=0&&xx<n)rowd[y*n+xx]=1;}
    for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(rowd[y*n+x])for(let d=-tr;d<=tr;d++){const yy=y+d;if(yy>=0&&yy<n)town[yy*n+x]=1;}}
+  // big highways (class 7): no spots and no colour within hwyKeepOutM. Raised road banks, ramps and shelter belts there fake snow traps, and riding next to a highway is not a good spot anyway.
+  const hwy=new Uint8Array(N),hr=Math.ceil(PARAMS.hwyKeepOutM/cell);
+  for(let i=0;i<N;i++)if(cls[i]===7){const x=i%n,y=(i-x)/n;
+    for(let dy=-hr;dy<=hr;dy++){const yy=y+dy;if(yy<0||yy>=n)continue;for(let dx=-hr;dx<=hr;dx++){const xx=x+dx;if(xx<0||xx>=n||dx*dx+dy*dy>hr*hr)continue;hwy[yy*n+xx]=1;}}}
   const du=[];
   for(let k=0;k<8;k++){
     const [dx,dy]=DIRS[k],step=Math.round((dx&&dy?1.4142:1)*cell),a=new Uint16Array(N);
@@ -36,7 +40,7 @@ function prepare(rgba,n,cell){
     }
     du.push(a);
   }
-  return {n,N,cell,cls,elev,obst,du,ditch,hollow,town};
+  return {n,N,cell,cls,elev,obst,du,ditch,hollow,town,hwy};
 }
 
 // hours: [{t:'2026-12-18T14:00',snow:cm,temp:C,wind:km/h,dir:deg wind comes FROM}] oldest first, up to now.
@@ -125,7 +129,7 @@ function confidence(prep,pred,x,y){
 // Best drift pockets, at least minSepM apart.
 function spots(prep,pred,count=40,minSepM=120){
   const {n,cell,obst}=prep,idx=[];
-  for(let i=0;i<pred.N;i++)if(!obst[i]&&!prep.town[i]&&pred.dn[i]>=0.3)idx.push(i);
+  for(let i=0;i<pred.N;i++)if(!obst[i]&&!prep.town[i]&&!prep.hwy[i]&&pred.dn[i]>=0.3)idx.push(i);
   idx.sort((a,b)=>pred.dn[b]-pred.dn[a]);
   const sep=minSepM/cell,out=[];
   for(const i of idx){
@@ -152,10 +156,10 @@ function blur3(a,n){
 }
 // mode: 'score' (good riding: deep and soft), 'depth', 'firm'. Smoothed so it reads as a soft glow, not noise.
 function colorize(prep,pred,mode='score'){
-  const {N,n,obst,town}=prep,H=Math.max(pred.H,0.5),out=new Uint8ClampedArray(N*4);
+  const {N,n,obst,town,hwy}=prep,H=Math.max(pred.H,0.5),out=new Uint8ClampedArray(N*4);
   if(pred.H<0.4)return out;
   let t=new Float32Array(N),m=new Float32Array(N);
-  for(let i=0;i<N;i++){if(obst[i]||town[i])continue;m[i]=1;
+  for(let i=0;i<N;i++){if(obst[i]||town[i]||hwy[i])continue;m[i]=1;
     t[i]=mode==='depth'?pred.depth[i]/(H*2.2):mode==='firm'?pred.firm[i]:0.55*Math.min(pred.depth[i]/(H*2.5),1)+0.45*(1-pred.firm[i]);
     t[i]=clamp(t[i],0,1);}
   for(let p=0;p<2;p++){t=blur3(t.map((v,i)=>v*m[i]),n);m=blur3(m,n);}

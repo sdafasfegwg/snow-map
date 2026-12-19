@@ -30,6 +30,23 @@ function astar(c,n,sx,sy,gx,gy){
   if(g[goal]===Infinity)return null;
   const path=[];for(let k=goal;k!==-1;k=from[k])path.push(k);return path.reverse();
 }
+// Display line only: pulls the stair-stepped grid path straight. A shortcut is used only when it never touches water or a fence, never
+// touches a highway, and costs no more than the grid path it replaces (so it keeps the same choices about trees, town and fields).
+function smoothPath(c,cls,n,path){
+  const L=path.length,px=path.map(k=>k%n),py=path.map(k=>(k-k%n)/n);
+  if(L<3)return px.map((x,i)=>[x,py[i]]);
+  const cum=[0];for(let i=1;i<L;i++)cum.push(cum[i-1]+c[path[i]]*((px[i]!==px[i-1]&&py[i]!==py[i-1])?1.414:1));
+  const ok=(i,j)=>{
+    const dx=px[j]-px[i],dy=py[j]-py[i],len=Math.hypot(dx,dy),steps=Math.max(1,Math.ceil(len*2)),lim=(cum[j]-cum[i])*1.04+0.5;let sum=0;
+    for(let s=1;s<=steps;s++){const t=s/steps,fx=px[i]+dx*t,fy=py[i]+dy*t,k=Math.round(fy)*n+Math.round(fx);
+      if(cls[k]===7||c[k]>=BIG)return false;
+      for(const ox of [-0.3,0.3])for(const oy of [-0.3,0.3]){const X=Math.round(fx+ox),Y=Math.round(fy+oy);if(X>=0&&Y>=0&&X<n&&Y<n&&c[Y*n+X]>=50)return false;} // do not graze water or a fence
+      sum+=c[k]*len/steps;if(sum>lim)return false;}
+    return true;};
+  const out=[[px[0],py[0]]];let i=0;
+  while(i<L-1){let j=L-1;while(j>i+1&&!ok(i,j))j--;out.push([px[j],py[j]]);i=j;}
+  return out;
+}
 function dp(pts,a,b,tol,keep){ // Douglas-Peucker on pts[a..b] (metres)
   let mx=0,mi=-1;const [ax,ay]=pts[a],[bx,by]=pts[b],L=Math.hypot(bx-ax,by-ay)||1e-9;
   for(let i=a+1;i<b;i++){const d=Math.abs((bx-ax)*(ay-pts[i][1])-(ax-pts[i][0])*(by-ay))/L;if(d>mx){mx=d;mi=i;}}
@@ -51,9 +68,9 @@ function plan(prep,n,corners,cellM,from,to,nogo,SM,fields){
     for(let k=p+1;k<=q;k++){const d=Math.hypot(pts[k][0]-pts[k-1][0],pts[k][1]-pts[k-1][1]);len+=d;const cc=cl[k];cnt[cc]=(cnt[cc]||0)+d;totalS+=d/(SPEED[cc]||20)*3.6;}
     const hwy=(cnt[7]||0)>0,road=(cnt[4]||0)>len*0.6,trees=(cnt[1]||0)>len*0.4,town=(cnt[2]||0)>len*0.4;
     legs.push({from:p,to:q,len,bearing:brg(pts[p],pts[q]),kind:hwy?'highway':road?'road':trees?'trees':town?'town':'field'});totalM+=len;}
-  const ll=path.map(k=>SM.pixelToLonLat(corners,n,k%n,Math.floor(k/n)));
+  const ll=path.map(k=>SM.pixelToLonLat(corners,n,k%n,Math.floor(k/n))),draw=smoothPath(c,cls,n,path).map(p=>SM.pixelToLonLat(corners,n,p[0],p[1]));
   legs.forEach(l=>{l.toLL=ll[l.to];l.fromLL=ll[l.from];});
-  return {path:ll,cells:path,legs,totalM,totalMin:totalS/60,goal:ll[ll.length-1]};
+  return {path:ll,draw,cells:path,legs,totalM,totalMin:totalS/60,goal:ll[ll.length-1]};
 }
 const compass=b=>['north','north-east','east','south-east','south','south-west','west','north-west'][Math.round(b/45)%8];
 const dist=m=>m<950?(Math.max(50,Math.round(m/50)*50)+' metres'):((m/1000).toFixed(1)+' kilometres');
