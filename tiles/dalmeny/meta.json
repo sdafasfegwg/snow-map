@@ -37,11 +37,11 @@
  "stats": {
   "trees": 7839,
   "builtup": 3195,
-  "roadWays": 206,
+  "roadWays": 0,
   "lines": {
    "tree_hedge": 0,
    "fence": 1,
-   "ditch": 0
+   "ditch": 1
   },
   "elevMin": 512.6734008789062,
   "elevMax": 539.6515502929688
