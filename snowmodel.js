@@ -196,7 +196,8 @@ function suppressDitch(prep,corners,lines=NO_DITCH_LINES,radiusM=60){
   return cut;
 }
 // Road stretches riders say DO trap snow (ditch plus a fence between ditch and field; deep but NARROW drifts). Points are [lat,lon]. Turns on the ditch bonus within radiusM, both sides.
-const TRAP_LINES=[{name:'Road at 52.261 N, west of Hwy 12 (ditch + fence, very good drifts)',pts:[[52.26124,-106.76302],[52.26078,-106.70392]]}];
+const TRAP_LINES=[{name:'Road at 52.261 N, west of Hwy 12 (ditch + fence, very good drifts)',pts:[[52.26124,-106.76302],[52.26078,-106.70392]]},
+ {name:'Dalmeny Road, N-S south of Hwy 305 (small highway with real ditches, patchy good snow)',pts:[[52.31452,-106.77044],[52.26124,-106.76302]]}];
 function addTraps(prep,corners,lines=TRAP_LINES,radiusM=25){
   const {n,cell,ditch,obst,town}=prep,r=Math.ceil(radiusM/cell);let add=0;
   for(const L of lines)for(let k=0;k+1<L.pts.length;k++){
