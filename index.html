@@ -36,10 +36,10 @@ const map=new maplibregl.Map({
   container:'map',center:DALMENY,zoom:13,
   style:{version:8,sources:{osm:{type:'raster',tileSize:256,maxzoom:19,
     tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-    attribution:'&copy; OpenStreetMap contributors'},
+    attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>'},
     sat:{type:'raster',tileSize:256,maxzoom:17,
     tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-    attribution:'Imagery &copy; Esri, Maxar, Earthstar Geographics'}},
+    attribution:'Imagery &copy; Esri, Maxar, Earthstar Geographics (test only)'}},
     layers:[{id:'bg',type:'background',paint:{'background-color':'#1b2733'},layout:{visibility:'none'}},{id:'osm',type:'raster',source:'osm'},{id:'sat',type:'raster',source:'sat',layout:{visibility:'none'}}]}
 });
 map.addControl(new maplibregl.NavigationControl({showCompass:true}),'top-left');
@@ -83,7 +83,7 @@ async function loadDepth(lng,lat){
     const gj={type:'FeatureCollection',features:feats};
     if(map.getSource('depth'))map.getSource('depth').setData(gj);
     else{
-      map.addSource('depth',{type:'geojson',data:gj,attribution:'Snow: Open-Meteo weather model'});
+      map.addSource('depth',{type:'geojson',data:gj,attribution:'<a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a>'});
       map.addLayer({id:'depth',type:'circle',source:'depth',
         layout:{visibility:snowOn?'visible':'none'},
         paint:{
