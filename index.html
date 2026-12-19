@@ -81,7 +81,7 @@
 <nav id="nav"><button data-tab="home" class="on"><span>&#127968;</span>Home</button><button data-tab="map"><span>&#128506;</span>Map</button><button data-tab="pins"><span>&#128205;</span>Pins</button><button data-tab="group"><span>&#128101;</span>Group</button></nav>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="snowmodel.js?v=15"></script>
+<script src="snowmodel.js?v=16"></script>
 <script>
 // Test page: free map (MapLibre + OpenStreetMap tiles) + live GPS dot + pins.
 // ===== DATA SOURCES: one place to see licences and what to swap for commercial use =====
@@ -97,7 +97,7 @@ const SOURCES={
   satellite:{name:'Esri World Imagery',commercialOk:false,
     swap:'Remove, or use an imagery provider whose licence allows it.'},
   land:{name:'ESA WorldCover (trees, towns)',commercialOk:true,
-    credit:'&copy; ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium'},
+    credit:'Tree rows: canopy height &copy; Meta &amp; World Resources Institute (CC BY 4.0) | &copy; ESA WorldCover project / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium'},
   terrain:{name:'Copernicus DEM GLO-30',commercialOk:true,
     credit:'Produced using Copernicus WorldDEM-30 &copy; DLR e.V. 2010-2014 and &copy; Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved',
     swap:'Check exact notice and disclaimer wording in the licence before launch.'},

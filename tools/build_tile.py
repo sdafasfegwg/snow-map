@@ -49,6 +49,30 @@ cls[(wc == 20)] = 1         # shrubland counts as low shelter
 
 elev = warp(dem_url(), Resampling.bilinear, np.float32)
 
+# thin tree and brush rows that 10 m land cover misses: Meta + WRI 1 m canopy height (CC BY 4.0, free for commercial use)
+def quadkey(lng, lat, z=9):
+    x = int((lng + 180) / 360 * 2 ** z); y = int((1 - math.log(math.tan(math.radians(lat)) + 1 / math.cos(math.radians(lat))) / math.pi) / 2 * 2 ** z)
+    return "".join(str((1 if x & (1 << (i - 1)) else 0) + (2 if y & (1 << (i - 1)) else 0)) for i in range(z, 0, -1))
+chm_cells = 0
+try:
+    F = 5  # work at 5 m, then count tall 5 m cells inside each map cell
+    f = int(round(cell / F)); m5 = n * f
+    tf5 = from_origin(x0, y0, cell / f, cell / f)
+    h5 = np.zeros((m5, m5), np.float32)
+    keys = {quadkey(*to_ll.transform(px, py)) for px in (cx - half, cx + half) for py in (cy - half, cy + half)} | {quadkey(lon, lat)}
+    for q in sorted(keys):
+        part = np.zeros((m5, m5), np.float32)
+        with rasterio.open(f"/vsicurl/https://dataforgood-fb-data.s3.amazonaws.com/forests/v1/alsgedi_global_v6_float/chm/{q}.tif") as src:
+            reproject(rasterio.band(src, 1), part, dst_transform=tf5, dst_crs=crs, resampling=Resampling.average)
+        h5 = np.maximum(h5, part); del part
+    frac = (h5 >= 2.0).reshape(n, f, n, f).mean(axis=(1, 3)); del h5
+    rows = (frac >= 0.12) & (cls == 0)
+    cls[rows] = 1; chm_cells = int(rows.sum())
+except Exception as ex:
+    print("canopy height skipped:", ex)
+print("tree/brush cells added from canopy height:", chm_cells)
+
+
 # thin shelter/trap lines from OpenStreetMap (ODbL): tree rows and hedges (class 1), fences and walls (class 5), ditches and drains (class 6)
 def overpass(q):
     req = urllib.request.Request("https://overpass-api.de/api/interpreter", data=urllib.parse.urlencode({"data": q}).encode(),
@@ -114,7 +138,7 @@ meta = {
   "corners": [corner(0, 0), corner(n, 0), corner(n, n), corner(0, n)],  # TL TR BR BL
   "center": [lon, lat],
   "classes": {"0": "open", "1": "trees", "2": "built-up", "3": "water", "4": "road", "5": "fence", "6": "ditch"},
-  "stats": {"trees": int((cls == 1).sum()), "builtup": int((cls == 2).sum()), "roadWays": roads, "lines": lines,
+  "stats": {"trees": int((cls == 1).sum()), "builtup": int((cls == 2).sum()), "roadWays": roads, "lines": lines, "canopyHeightCells": chm_cells,
             "elevMin": float(elev.min()), "elevMax": float(elev.max())},
 }
 json.dump(meta, open(f"tiles/{name}/meta.json", "w"), indent=1)
