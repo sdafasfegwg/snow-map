@@ -19,6 +19,11 @@ function prepare(rgba,n,cell){
   for(let y=3;y<n-3;y++)for(let x=3;x<n-3;x++){const i=y*n+x;if(obst[i])continue;
     let sm=0,c=0;for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){const j=i+dy*n+dx;if(!obst[j]){sm+=elev[j];c++;}}
     if(c>12){const h=sm/c-elev[i];if(h>0.4)hollow[i]=Math.min(h/1.5,1);}}
+  // towns and farmyards: built-up cells plus a 100 m margin. Not rideable, so no spots and no colour there.
+  const town=new Uint8Array(N),tr=Math.max(1,Math.round(100/cell));
+  {const rowd=new Uint8Array(N);
+   for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(cls[y*n+x]===2)for(let d=-tr;d<=tr;d++){const xx=x+d;if(xx>=0&&xx<n)rowd[y*n+xx]=1;}
+   for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(rowd[y*n+x])for(let d=-tr;d<=tr;d++){const yy=y+d;if(yy>=0&&yy<n)town[yy*n+x]=1;}}
   const du=[];
   for(let k=0;k<8;k++){
     const [dx,dy]=DIRS[k],step=Math.round((dx&&dy?1.4142:1)*cell),a=new Uint16Array(N);
@@ -31,7 +36,7 @@ function prepare(rgba,n,cell){
     }
     du.push(a);
   }
-  return {n,N,cell,cls,elev,obst,du,ditch,hollow};
+  return {n,N,cell,cls,elev,obst,du,ditch,hollow,town};
 }
 
 // hours: [{t:'2026-12-18T14:00',snow:cm,temp:C,wind:km/h,dir:deg wind comes FROM}] oldest first, up to now.
@@ -118,7 +123,7 @@ function confidence(prep,pred,x,y){
 // Best drift pockets, at least minSepM apart.
 function spots(prep,pred,count=40,minSepM=120){
   const {n,cell,obst}=prep,idx=[];
-  for(let i=0;i<pred.N;i++)if(!obst[i]&&pred.dn[i]>=0.3)idx.push(i);
+  for(let i=0;i<pred.N;i++)if(!obst[i]&&!prep.town[i]&&pred.dn[i]>=0.3)idx.push(i);
   idx.sort((a,b)=>pred.dn[b]-pred.dn[a]);
   const sep=minSepM/cell,out=[];
   for(const i of idx){
@@ -145,10 +150,10 @@ function blur3(a,n){
 }
 // mode: 'score' (good riding: deep and soft), 'depth', 'firm'. Smoothed so it reads as a soft glow, not noise.
 function colorize(prep,pred,mode='score'){
-  const {N,n,obst}=prep,H=Math.max(pred.H,0.5),out=new Uint8ClampedArray(N*4);
+  const {N,n,obst,town}=prep,H=Math.max(pred.H,0.5),out=new Uint8ClampedArray(N*4);
   if(pred.H<0.4)return out;
   let t=new Float32Array(N),m=new Float32Array(N);
-  for(let i=0;i<N;i++){if(obst[i])continue;m[i]=1;
+  for(let i=0;i<N;i++){if(obst[i]||town[i])continue;m[i]=1;
     t[i]=mode==='depth'?pred.depth[i]/(H*2.2):mode==='firm'?pred.firm[i]:0.55*Math.min(pred.depth[i]/(H*2.5),1)+0.45*(1-pred.firm[i]);
     t[i]=clamp(t[i],0,1);}
   for(let p=0;p<2;p++){t=blur3(t.map((v,i)=>v*m[i]),n);m=blur3(m,n);}
@@ -172,7 +177,8 @@ function pixelToLonLat(c,n,x,y){
   return [m(0),m(1)];
 }
 // Road stretches riders say have NO snow-trapping ditch (raised bank, flat field beyond). Points are [lat,lon]. Turns off the road-ditch bonus within radiusM.
-const NO_DITCH_LINES=[{name:'Highway 305, west corner to Hwy 12',pts:[[52.31760,-106.7675],[52.31764,-106.67759]]}];
+const NO_DITCH_LINES=[{name:'Highway 305, west corner to Hwy 12',pts:[[52.31760,-106.7675],[52.31764,-106.67759]]},
+ {name:'Highway 12',pts:[[52.50006,-106.67572],[52.39106,-106.67581],[52.32611,-106.67576],[52.31662,-106.67577],[52.30401,-106.67573],[52.29793,-106.67567],[52.29423,-106.67552],[52.28849,-106.67459],[52.27972,-106.67134],[52.27596,-106.67062],[52.25,-106.67062],[52.21153,-106.6707]]}];
 function suppressDitch(prep,corners,lines=NO_DITCH_LINES,radiusM=60){
   const {n,cell,ditch}=prep,r=Math.ceil(radiusM/cell);let cut=0;
   for(const L of lines)for(let k=0;k+1<L.pts.length;k++){
