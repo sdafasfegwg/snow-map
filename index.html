@@ -55,81 +55,65 @@ function applyBase(){
 }
 document.getElementById('sat').onclick=()=>{satOn=!satOn;plain=false;applyBase();};
 document.getElementById('plain').onclick=()=>{plain=!plain;applyBase();};
-// ---- NASA snow cover (daily satellite, low detail) ----
-// The page finds the newest snow map NASA has by itself, so a wrong layer name or a late day fixes itself.
-const SNOW_LAYERS=['MODIS_Terra_L3_NDSI_Snow_Cover_Daily','MODIS_Terra_NDSI_Snow_Cover','VIIRS_SNPP_NDSI_Snow_Cover'];
-let snowOn=false,snowFound=null,snowBusy=false;
-function dayStr(back){return new Date(Date.now()-back*864e5).toISOString().slice(0,10);}
-function tileUrl(layer,date,z,y,x){
-  return 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/'+layer+'/default/'+date+'/GoogleMapsCompatible_Level8/'+z+'/'+y+'/'+x+'.png';
-}
+// ---- Snow depth now (weather model, low detail, free: Open-Meteo) ----
+// One small request for a 5x5 grid (about 45 km square) around you. No satellite needed, always current.
+let snowOn=true,depthText='Snow: loading...',depthBusy=false,depthCenter=null;
 const snowBtn=document.getElementById('snow');
-function snowAge(){return snowFound?Math.round((Date.now()-Date.parse(snowFound.date))/864e5):0;}
-function snowLabel(t){
-  let txt=t;
-  if(!txt){
-    if(!snowOn)txt='Snow cover';
-    else if(!snowFound)txt='Snow: ...';
-    else txt='Snow: '+snowFound.date.slice(5)+(snowAge()>4?' ('+snowAge()+' d old)':'');
-  }
-  snowBtn.textContent=txt;snowBtn.className=snowOn?'on':'';
+function snowLabel(t){snowBtn.textContent=t||(snowOn?depthText:'Snow depth');snowBtn.className=snowOn?'on':'';}
+function gridPoints(lng,lat){
+  const pts=[];
+  for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)pts.push([+(lng+j*0.16).toFixed(3),+(lat+i*0.1).toFixed(3)]);
+  return pts;
 }
-async function discover(){
-  let failed=0,asked=0;
-  for(let back=1;back<=40;back++){
-    const date=dayStr(back);
-    const res=await Promise.all(SNOW_LAYERS.map(async layer=>{
-      try{const r=await fetch(tileUrl(layer,date,4,5,3));asked++;return r.ok?{layer,date}:null;}
-      catch(e){failed++;return null;}
-    }));
-    const hit=res.find(x=>x);
-    if(hit)return hit;
-  }
-  return asked===0&&failed>0?'blocked':null;
-}
-function addSnowLayer(){
-  map.addSource('snow',{type:'raster',tileSize:256,maxzoom:8,
-    tiles:[tileUrl(snowFound.layer,snowFound.date,'{z}','{y}','{x}')],attribution:'Snow: NASA GIBS'});
-  map.addLayer({id:'snow',type:'raster',source:'snow',paint:{'raster-opacity':0.85,'raster-fade-duration':600}});
-}
-async function findSnow(){
-  if(snowBusy)return;
-  snowBusy=true;snowLabel('Snow: searching...');
-  const f=await discover();
-  snowBusy=false;
-  if(!snowOn)return;
-  if(f==='blocked'){snowLabel('Snow: blocked or no signal');return;}
-  if(!f){snowLabel('Snow: no data found');return;}
-  const changed=!snowFound||snowFound.layer!==f.layer||snowFound.date!==f.date;
-  snowFound=f;
+async function loadDepth(lng,lat){
+  if(depthBusy)return;
+  depthBusy=true;depthText='Snow: loading...';snowLabel();
   try{
-    if(!map.getSource('snow'))addSnowLayer();
-    else if(changed)map.getSource('snow').setTiles([tileUrl(f.layer,f.date,'{z}','{y}','{x}')]);
-    map.setLayoutProperty('snow','visibility','visible');
-  }catch(err){snowLabel('Snow: error');return;}
-  snowLabel();
+    const pts=gridPoints(lng,lat);
+    const url='https://api.open-meteo.com/v1/forecast?latitude='+pts.map(p=>p[1]).join(',')+
+      '&longitude='+pts.map(p=>p[0]).join(',')+
+      '&current=snow_depth&daily=snowfall_sum&past_days=7&forecast_days=1&timezone=auto';
+    const r=await fetch(url);
+    if(!r.ok)throw new Error('status '+r.status);
+    const data=await r.json();
+    const arr=Array.isArray(data)?data:[data];
+    const feats=arr.map((d,i)=>({type:'Feature',geometry:{type:'Point',coordinates:pts[i]},
+      properties:{cm:Math.round((d.current.snow_depth||0)*100),
+        week:Math.round(d.daily.snowfall_sum.reduce((a,b)=>a+(b||0),0)*10)/10}}));
+    const gj={type:'FeatureCollection',features:feats};
+    if(map.getSource('depth'))map.getSource('depth').setData(gj);
+    else{
+      map.addSource('depth',{type:'geojson',data:gj,attribution:'Snow: Open-Meteo weather model'});
+      map.addLayer({id:'depth',type:'circle',source:'depth',
+        layout:{visibility:snowOn?'visible':'none'},
+        paint:{
+          'circle-radius':['interpolate',['exponential',2],['zoom'],6,4,14,1020],  // about 6 km wide at any zoom
+          'circle-blur':0.9,'circle-opacity':0.55,
+          'circle-color':['interpolate',['linear'],['get','cm'],0,'#c9d1d9',1,'#bfe0ff',5,'#7dbcff',15,'#3d8bff',30,'#6a4cff',60,'#b020ff']}});
+    }
+    const c=feats[12].properties;
+    depthText='Snow '+c.cm+' cm here, 7d fell '+c.week+' cm';
+    depthCenter=[lng,lat];
+  }catch(err){depthText='Snow: no signal';}
+  depthBusy=false;snowLabel();
 }
 function setSnow(on){
   snowOn=on;
-  try{
-    if(on){
-      map.setPaintProperty('osm','raster-saturation',-1);   // grey, darker base so snow stands out
-      map.setPaintProperty('osm','raster-brightness-max',0.7);
-      if(map.getLayer('snow'))map.setLayoutProperty('snow','visibility','visible');
-      if(!snowFound||!map.getSource('snow'))findSnow();else snowLabel();
-    } else {
-      if(map.getLayer('snow'))map.setLayoutProperty('snow','visibility','none');
-      map.setPaintProperty('osm','raster-saturation',0);
-      map.setPaintProperty('osm','raster-brightness-max',1);
-      snowLabel();
-    }
-  }catch(err){snowLabel('Snow: error');}
+  if(map.getLayer('depth'))map.setLayoutProperty('depth','visibility',on?'visible':'none');
+  snowLabel();
 }
 snowBtn.onclick=()=>setSnow(!snowOn);
-map.on('error',e=>{ if(e.sourceId==='snow'&&snowOn&&e.error&&e.error.status!==404)snowLabel('Snow: no signal'); });
-map.on('load',()=>setSnow(true));   // snow is on by default
-// every 6 hours, only if the layer is on, the page is open and online: look for a newer day and swap it in quietly
-setInterval(()=>{ if(snowOn&&document.visibilityState==='visible'&&navigator.onLine)findSnow(); },6*3600*1000);
+map.on('load',()=>{const c=map.getCenter();loadDepth(c.lng,c.lat);});
+// load a new area only after you move well away from the last one (saves mobile data)
+map.on('moveend',()=>{
+  if(!snowOn||!depthCenter)return;
+  const c=map.getCenter();
+  if(Math.abs(c.lat-depthCenter[1])>0.2||Math.abs(c.lng-depthCenter[0])>0.32)loadDepth(c.lng,c.lat);
+});
+// refresh every 3 hours, only if the layer is on, the page is open and online
+setInterval(()=>{
+  if(snowOn&&document.visibilityState==='visible'&&navigator.onLine&&depthCenter)loadDepth(depthCenter[0],depthCenter[1]);
+},3*3600*1000);
 // ---- live GPS ----
 let meMarker=null,first=true,lastPos=null;
 function onPos(p){
@@ -139,7 +123,7 @@ function onPos(p){
     const el=document.createElement('div');el.className='dot';
     meMarker=new maplibregl.Marker({element:el}).setLngLat(lastPos).addTo(map);
   } else meMarker.setLngLat(lastPos);
-  if(first){map.flyTo({center:lastPos,zoom:15});first=false;}
+  if(first){map.flyTo({center:lastPos,zoom:12});first=false;if(snowOn)loadDepth(lastPos[0],lastPos[1]);}
   const kmh=speed!=null?(speed*3.6).toFixed(0)+' km/h':'-';
   bar.textContent='GPS: '+lat.toFixed(5)+', '+lng.toFixed(5)+'  |  accuracy '+Math.round(accuracy)+' m  |  speed '+kmh;
 }
