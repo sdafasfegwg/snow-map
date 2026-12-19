@@ -53,7 +53,12 @@ elev = warp(dem_url(), Resampling.bilinear, np.float32)
 def overpass(q):
     req = urllib.request.Request("https://overpass-api.de/api/interpreter", data=urllib.parse.urlencode({"data": q}).encode(),
                                  headers={"User-Agent": "snow-map-tile-builder (github sdafasfegwg/snow-map)"})
-    return json.load(urllib.request.urlopen(req, timeout=90))
+    import time
+    for k in range(4):
+        try: return json.load(urllib.request.urlopen(req, timeout=90))
+        except Exception as ex:
+            print("overpass retry", k, ex); time.sleep(8 * (k + 1))
+    raise RuntimeError("overpass unavailable")
 lines = {"tree_hedge": 0, "fence": 0, "ditch": 0}
 try:
     w0, s0 = to_ll.transform(cx - half, cy - half); e0, n0 = to_ll.transform(cx + half, cy + half)
