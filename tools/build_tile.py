@@ -49,6 +49,28 @@ cls[(wc == 20)] = 1         # shrubland counts as low shelter
 
 elev = warp(dem_url(), Resampling.bilinear, np.float32)
 
+# thin shelter/trap lines from OpenStreetMap (ODbL): tree rows and hedges (class 1), fences and walls (class 5), ditches and drains (class 6)
+def overpass(q):
+    req = urllib.request.Request("https://overpass-api.de/api/interpreter", data=urllib.parse.urlencode({"data": q}).encode(),
+                                 headers={"User-Agent": "snow-map-tile-builder (github sdafasfegwg/snow-map)"})
+    return json.load(urllib.request.urlopen(req, timeout=90))
+lines = {"tree_hedge": 0, "fence": 0, "ditch": 0}
+try:
+    w0, s0 = to_ll.transform(cx - half, cy - half); e0, n0 = to_ll.transform(cx + half, cy + half)
+    q = f'[out:json][timeout:60];(way["natural"="tree_row"]({s0},{w0},{n0},{e0});way["barrier"~"^(hedge|fence|wall)$"]({s0},{w0},{n0},{e0});way["waterway"~"^(ditch|drain)$"]({s0},{w0},{n0},{e0}););out geom;'
+    for way in overpass(q)["elements"]:
+        t = way.get("tags", {})
+        if t.get("natural") == "tree_row" or t.get("barrier") == "hedge": code, key = 1, "tree_hedge"
+        elif t.get("barrier") in ("fence", "wall"): code, key = 5, "fence"
+        else: code, key = 6, "ditch"
+        img = Image.new("L", (n, n), 0); d = ImageDraw.Draw(img)
+        pts = [((to_utm.transform(p["lon"], p["lat"])[0] - x0) / cell, (y0 - to_utm.transform(p["lon"], p["lat"])[1]) / cell) for p in way["geometry"]]
+        if len(pts) > 1:
+            d.line(pts, fill=255, width=1); cls[(np.array(img) > 0) & (cls == 0)] = code; lines[key] += 1
+except Exception as ex:
+    print("lines skipped:", ex)
+print("shelter lines:", lines)
+
 # roads from OpenStreetMap (ODbL). Optional: tile still builds if Overpass is down.
 roads = 0
 try:
@@ -77,8 +99,8 @@ meta = {
   "name": name, "size": n, "cellMeters": cell, "built": datetime.date.today().isoformat(),
   "corners": [corner(0, 0), corner(n, 0), corner(n, n), corner(0, n)],  # TL TR BR BL
   "center": [lon, lat],
-  "classes": {"0": "open", "1": "trees", "2": "built-up", "3": "water", "4": "road"},
-  "stats": {"trees": int((cls == 1).sum()), "builtup": int((cls == 2).sum()), "roadWays": roads,
+  "classes": {"0": "open", "1": "trees", "2": "built-up", "3": "water", "4": "road", "5": "fence", "6": "ditch"},
+  "stats": {"trees": int((cls == 1).sum()), "builtup": int((cls == 2).sum()), "roadWays": roads, "lines": lines,
             "elevMin": float(elev.min()), "elevMax": float(elev.max())},
 }
 json.dump(meta, open(f"tiles/{name}/meta.json", "w"), indent=1)

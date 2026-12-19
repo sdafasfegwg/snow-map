@@ -11,11 +11,11 @@ const kern=r=>(Math.min(r,3)/3)*Math.exp(-Math.max(0,r-3)/10); // r in 10 m unit
 // One-time work per tile: land classes, elevation, and distance to the nearest tree/town upwind for 8 directions.
 function prepare(rgba,n,cell){
   const N=n*n,cls=new Uint8Array(N),elev=new Float32Array(N),obst=new Uint8Array(N);
-  for(let i=0;i<N;i++){cls[i]=rgba[4*i];elev[i]=(rgba[4*i+1]*256+rgba[4*i+2])/10-100;obst[i]=(cls[i]===1||cls[i]===2)?1:0;}
+  for(let i=0;i<N;i++){cls[i]=rgba[4*i];elev[i]=(rgba[4*i+1]*256+rgba[4*i+2])/10-100;obst[i]=(cls[i]===1||cls[i]===2||cls[i]===5)?1:0;}
   // road ditches (open cells next to a road) and hollows (lower than the open ground around them) collect snow
   const ditch=new Uint8Array(N),hollow=new Float32Array(N);
   for(let y=1;y<n-1;y++)for(let x=1;x<n-1;x++){const i=y*n+x;
-    if(cls[i]===0&&(cls[i-1]===4||cls[i+1]===4||cls[i-n]===4||cls[i+n]===4))ditch[i]=1;}
+    if(cls[i]===6||cls[i]===0&&(cls[i-1]===4||cls[i+1]===4||cls[i-n]===4||cls[i+n]===4))ditch[i]=1;}
   for(let y=3;y<n-3;y++)for(let x=3;x<n-3;x++){const i=y*n+x;if(obst[i])continue;
     let sm=0,c=0;for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){const j=i+dy*n+dx;if(!obst[j]){sm+=elev[j];c++;}}
     if(c>12){const h=sm/c-elev[i];if(h>0.4)hollow[i]=Math.min(h/1.5,1);}}
