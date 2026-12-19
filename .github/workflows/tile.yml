@@ -1,0 +1,19 @@
+name: Build land tile
+on:
+  workflow_dispatch:
+  push:
+    paths: ["tools/build_tile.py", ".github/workflows/tile.yml"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install numpy rasterio pyproj pillow
+      - run: python tools/build_tile.py dalmeny 52.35 -106.7833 6000 20
+      - run: |
+          git config user.name "tile-bot"; git config user.email "tile-bot@users.noreply.github.com"
+          git add tiles; git commit -m "Rebuild dalmeny tile" || echo "no change"; git push
