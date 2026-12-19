@@ -13,13 +13,16 @@
   #plain.on{background:#cfe8ff}
   .lv{border:0;border-radius:12px;padding:10px 2px;font-size:12px;font-weight:600;background:#e8f0fe;color:#1a73e8}
   .lv.sel{background:#1a73e8;color:#fff}
-  #bar{position:absolute;left:10px;top:8px;max-width:calc(100% - 20px);z-index:5;background:#0f1720d9;color:#b9c9d8;border-radius:12px;padding:5px 10px;font-size:11px;box-sizing:border-box}
-  #chips{position:absolute;left:0;right:0;top:40px;z-index:5;display:flex;gap:6px;padding:0 10px;overflow-x:auto;scrollbar-width:none}
   #chips::-webkit-scrollbar{display:none}
-  .chip{flex:none;border:0;border-radius:16px;padding:8px 13px;font-size:13px;font-weight:600;background:#0f1720e6;color:#e7eef5;box-shadow:0 1px 6px #0006}
+  .chip{flex:none;border:0;border-radius:14px;padding:8px 6px;width:92px;font-size:12px;font-weight:600;background:#0f1720e6;color:#e7eef5;box-shadow:0 1px 6px #0006}
+  #bar{position:absolute;left:56px;top:10px;max-width:calc(100% - 120px);z-index:5;background:#0f1720d9;color:#b9c9d8;border-radius:12px;padding:5px 10px;font-size:11px;box-sizing:border-box;pointer-events:none;animation:barfade .4s 8s forwards}
+  @keyframes barfade{to{opacity:0;visibility:hidden}}
+  #chips{position:absolute;right:8px;top:54px;z-index:5;display:flex;flex-direction:column;gap:6px;transition:transform .25s,opacity .25s}
+  #chips.hide{transform:translateX(130%);opacity:0;pointer-events:none}
+  #sideTab{position:absolute;right:8px;top:10px;z-index:6;width:92px;height:34px;border:0;border-radius:14px;background:#0f1720e6;color:#e7eef5;font-size:18px;font-weight:700;box-shadow:0 1px 6px #0006}
+  #me{position:absolute;right:12px;bottom:calc(var(--nav) + 14px);z-index:5;width:52px;height:52px;border-radius:50%;border:0;background:#1a73e8;color:#fff;font-size:22px;box-shadow:0 2px 8px #0005}
   .chip.on{background:#5bc0eb;color:#06121c}
-  .sep{flex:none;width:1px;background:#ffffff40;margin:4px 2px}
-  #snow{position:absolute;left:10px;bottom:calc(var(--nav) + 46px);z-index:5;max-width:62%;border:0;border-radius:16px;padding:8px 13px;font-size:13px;font-weight:600;background:#0f1720e6;color:#e7eef5;box-shadow:0 1px 6px #0006;text-align:left}
+  .sep{flex:none;height:1px;background:#ffffff40;margin:2px 8px}
   #sheet{position:fixed;left:0;right:0;bottom:var(--nav);z-index:12;max-height:46vh;overflow-y:auto;background:#0f1720f5;color:#e7eef5;border-radius:18px 18px 0 0;transform:translateY(105%);transition:transform .25s;padding:12px 14px 16px;box-sizing:border-box}
   #sheet.open{transform:none}
   .sh-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.sh-h span{font-size:12px;color:#9fb3c4}
@@ -30,7 +33,6 @@
   .spot{display:flex;align-items:center;gap:4px;padding:2px 7px 2px 3px;border-radius:13px;border:2px solid #0b141c;font-size:11px;font-weight:700;color:#06121c;box-shadow:0 1px 5px #0008}
   .spot b{background:#0b141c;color:#fff;border-radius:50%;width:18px;height:18px;display:flex;align-items:center;justify-content:center;font-size:11px}
   .spot.small{width:10px;height:10px;padding:0;border-radius:50%}.spot.small b,.spot.small span{display:none}
-  #me{position:absolute;right:12px;bottom:calc(34px + var(--nav) - 58px);z-index:5;width:52px;height:52px;border-radius:50%;border:0;background:#1a73e8;color:#fff;font-size:22px;box-shadow:0 2px 8px #0005}
   .dot{width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 2px #1a73e855,0 1px 6px #0006}
   .pin{width:16px;height:16px;border-radius:50% 50% 50% 0;background:#e8431a;border:2px solid #fff;transform:rotate(-45deg);box-shadow:0 1px 5px #0006}
 
@@ -60,8 +62,8 @@
 <body>
 <div id="bar">Starting... Long-press the map to drop a pin.</div>
 <div id="map"></div>
-<button id="snow" type="button">Snow</button>
-<div id="chips"><button class="chip on" data-mode="score">Score</button><button class="chip" data-mode="depth">Depth</button><button class="chip" data-mode="firm">Firmness</button><button class="chip" data-mode="off">Off</button><span class="sep"></span><button id="sat" class="chip" type="button">Satellite</button><button id="radar" class="chip on" type="button">Radar</button><button id="spotsBtn" class="chip on" type="button">Top spots</button></div>
+<button id="sideTab" type="button" title="Hide or show controls">&#9656;</button>
+<div id="chips"><button id="snow" class="chip" type="button">Spot list</button><span class="sep"></span><button class="chip on" data-mode="score">Score</button><button class="chip" data-mode="depth">Depth</button><button class="chip" data-mode="firm">Firmness</button><button class="chip" data-mode="off">Off</button><span class="sep"></span><button id="sat" class="chip" type="button">Satellite</button><button id="radar" class="chip on" type="button">Radar</button><button id="spotsBtn" class="chip on" type="button">Spot markers</button></div>
 <div id="sheet"><div id="sheetBody"></div></div>
 <button id="me" title="Center on me">&#9678;</button>
 <div id="page-home" class="page on"><h1>Snow Home</h1><div id="liveCard" class="card"></div><div id="homeBody" class="card">Loading weather...</div></div>
@@ -129,7 +131,7 @@ document.getElementById('sat').onclick=()=>{satOn=!satOn;plain=false;applyBase()
 // One small request for a 5x5 grid (about 45 km square) around you. No satellite needed, always current.
 let snowOn=true,depthText='Snow: loading...',depthBusy=false,depthCenter=null,modelText='';
 const snowBtn=document.getElementById('snow');
-function snowLabel(t){snowBtn.textContent=t||(snowOn?(modelText||depthText):'Snow depth');snowBtn.className=snowOn?'on':'';}
+function snowLabel(t){if(typeof renderSheet==='function'&&cur)renderSheet();}
 function gridPoints(lng,lat){
   const pts=[];
   for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)pts.push([+(lng+j*0.16).toFixed(3),+(lat+i*0.1).toFixed(3)]);
@@ -275,7 +277,7 @@ const TABS=['home','map','pins','group'];
 function showTab(t){
   TABS.forEach(x=>{const pg=document.getElementById('page-'+x);if(pg)pg.classList.toggle('on',x===t);});
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
-  ['bar','chips','snow','me','sheet'].forEach(id=>document.getElementById(id).style.visibility=t==='map'?'':'hidden');
+  ['bar','chips','sideTab','me','sheet'].forEach(id=>document.getElementById(id).style.visibility=t==='map'?'':'hidden');
   if(t==='map')setTimeout(()=>map.resize(),30);
   if(t==='pins')renderPins();
   if(t==='home')homeLoad();
@@ -427,6 +429,9 @@ function renderSheet(){
 document.querySelectorAll('#chips [data-mode]').forEach(b=>b.onclick=()=>{
   mode=b.dataset.mode;document.querySelectorAll('#chips [data-mode]').forEach(x=>x.classList.toggle('on',x===b));
   setSnow(mode!=='off');paint();});
+document.getElementById('sideTab').onclick=function(){
+  const h=document.getElementById('chips').classList.toggle('hide');this.innerHTML=h?'&#9666;':'&#9656;';
+  if(h)document.getElementById('sheet').classList.remove('open');};
 document.getElementById('spotsBtn').onclick=()=>{
   spotsOn=!spotsOn;document.getElementById('spotsBtn').classList.toggle('on',spotsOn);
   spotMarkers.forEach(m=>m.getElement().style.display=spotsOn?'':'none');};
