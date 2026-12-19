@@ -131,7 +131,7 @@ document.getElementById('sat').onclick=()=>{satOn=!satOn;plain=false;applyBase()
 // One small request for a 5x5 grid (about 45 km square) around you. No satellite needed, always current.
 let snowOn=true,depthText='Snow: loading...',depthBusy=false,depthCenter=null,modelText='';
 const snowBtn=document.getElementById('snow');
-function snowLabel(t){if(typeof renderSheet==='function'&&cur)renderSheet();}
+function snowLabel(t){try{if(cur)renderSheet();}catch(e){}}
 function gridPoints(lng,lat){
   const pts=[];
   for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++)pts.push([+(lng+j*0.16).toFixed(3),+(lat+i*0.1).toFixed(3)]);
