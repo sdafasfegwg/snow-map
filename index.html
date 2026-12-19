@@ -28,7 +28,7 @@
 <button id="plain" type="button">Plain</button>
 <button id="me" title="Center on me">&#9678;</button>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="snowmodel.js?v=2"></script>
+<script src="snowmodel.js?v=3"></script>
 <script>
 // Test page: free map (MapLibre + OpenStreetMap tiles) + live GPS dot + pins.
 // ===== DATA SOURCES: one place to see licences and what to swap for commercial use =====
@@ -112,7 +112,7 @@ async function loadDepth(lng,lat){
     else{
       map.addSource('depth',{type:'geojson',data:gj,attribution:SOURCES.weather.credit});
       map.addLayer({id:'depth',type:'circle',source:'depth',
-        layout:{visibility:snowOn?'visible':'none'},
+        layout:{visibility:(snowOn&&!modelText)?'visible':'none'},
         paint:{
           'circle-radius':['interpolate',['exponential',2],['zoom'],6,4,14,1020],  // about 6 km wide at any zoom
           'circle-blur':0.9,'circle-opacity':0.55,
@@ -126,7 +126,7 @@ async function loadDepth(lng,lat){
 }
 function setSnow(on){
   snowOn=on;
-  if(map.getLayer('depth'))map.setLayoutProperty('depth','visibility',on?'visible':'none');
+  if(map.getLayer('depth'))map.setLayoutProperty('depth','visibility',(on&&!modelText)?'visible':'none');
   if(map.getLayer('drift'))map.setLayoutProperty('drift','visibility',on?'visible':'none');
   spotMarkers.forEach(m=>m.getElement().style.display=on?'':'none');
   if(on&&!prep)runModel();
@@ -188,6 +188,7 @@ async function runModel(){
       spotMarkers.push(new maplibregl.Marker({element:el}).setLngLat(ll)
         .setPopup(new maplibregl.Popup({offset:12}).setHTML('<b>Drift pocket #'+(i+1)+'</b><br>about '+s.cm+' cm, '+s.word+'<br><small>Prediction, not measured</small>')).addTo(map));
     });
+    if(map.getLayer('depth'))map.setLayoutProperty('depth','visibility','none'); // detailed tile replaces the coarse blobs
     modelText=pred.c<0.15?'Snow '+Math.round(w.H)+' cm, little drifting yet':'Snow '+Math.round(w.H)+' cm, drifts to '+Math.round(pred.max)+' cm';
   }catch(err){console.warn('model',err);}
   tileBusy=false;snowLabel();

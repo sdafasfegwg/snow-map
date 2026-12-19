@@ -102,14 +102,14 @@ function spots(prep,pred,count=12,minSepM=220){
   return out;
 }
 
-const RAMP=[[219,238,255],[125,188,255],[61,139,255],[106,76,255],[176,32,255]];
+const RAMP=[[150,205,255],[90,165,255],[50,120,255],[106,76,255],[176,32,255]];
 function colorize(prep,pred){
   const {N,obst}=prep,out=new Uint8ClampedArray(N*4),H=Math.max(pred.H,0.5);
   for(let i=0;i<N;i++){
     if(obst[i]||pred.H<0.4)continue;
     const t=clamp(pred.depth[i]/(H*2.2),0,1)*4,j=Math.min(3,Math.floor(t)),f=t-j,a=RAMP[j],b=RAMP[j+1];
     out[4*i]=a[0]+(b[0]-a[0])*f;out[4*i+1]=a[1]+(b[1]-a[1])*f;out[4*i+2]=a[2]+(b[2]-a[2])*f;
-    out[4*i+3]=Math.round(255*(0.3+0.5*(t/4)));
+    out[4*i+3]=Math.round(255*(0.5+0.4*(t/4)));
   }
   return out;
 }
