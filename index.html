@@ -60,7 +60,7 @@ document.getElementById('plain').onclick=()=>{plain=!plain;applyBase();};
 let snowLoaded=false,snowOn=false,snowBack=2,snowDate=dayStr(2),stepping=false;
 function dayStr(back){return new Date(Date.now()-back*864e5).toISOString().slice(0,10);}
 function snowTiles(date){
-  return ['https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_NDSI_Snow_Cover/default/'+date+'/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png'];
+  return ['https://gibs.earthdata.nasa.gov/wmts/epsg3857/all/MODIS_Terra_L3_NDSI_Snow_Cover_Daily_v6_STD/default/'+date+'/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png'];
 }
 const snowBtn=document.getElementById('snow');
 function snowLabel(t){snowBtn.textContent=t||(snowOn?'Snow: '+snowDate:'Snow cover');snowBtn.className=snowOn?'on':'';}
@@ -91,7 +91,7 @@ map.on('sourcedata',e=>{ if(e.sourceId==='snow'&&e.isSourceLoaded&&snowOn&&!e.er
 map.on('error',e=>{
   if(e.sourceId!=='snow'||!snowOn)return;
   const st=e.error&&e.error.status;
-  if(st===404&&snowBack<7&&!stepping){           // NASA has no map for that day yet: try the day before
+  if(st===404&&snowBack<14&&!stepping&&!snowLoaded){           // NASA has no map for that day yet: try the day before
     stepping=true;
     setTimeout(()=>{snowBack++;snowDate=dayStr(snowBack);map.getSource('snow').setTiles(snowTiles(snowDate));snowLabel('Snow: loading...');stepping=false;},1200);
   } else if(st===404){snowLabel('Snow: no data');}
