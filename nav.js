@@ -2,10 +2,13 @@
 // Pure code (no page needed) so it can be tested. The page glue is in index.html.
 const Nav=(function(){
 const BIG=1e9,COST=[1.0,4,10,BIG,0.8,60,2.5,12],SPEED=[35,15,10,0,50,5,25,10]; // per class: cost per cell, km/h
-function buildCost(prep,n,corners,cellM,nogo,SM){
+function buildCost(prep,n,corners,cellM,nogo,SM,fields){
   const c=new Float32Array(n*n),cls=prep.cls;
   for(let i=0;i<n*n;i++)c[i]=COST[cls[i]]!==undefined?COST[cls[i]]:1;
-  (nogo||[]).forEach(d=>{const p=SM.lonLatToPixel(corners,n,d.lng,d.lat),r=d.r/cellM,r2=r*r;
+  if(fields){const id=fields.id,ty=fields.type,bl=fields.blocked;
+    for(let i=0;i<n*n;i++){const k=cls[i];if(k!==0&&k!==6)continue;const f=id[i];if(!f)continue;
+      if(bl&&bl.has(f))c[i]=BIG;else if(ty[i]===1)c[i]*=3;}} // blocked (fenced) fields are off the map; pasture is probably fenced, so avoided
+  else (nogo||[]).forEach(d=>{const p=SM.lonLatToPixel(corners,n,d.lng,d.lat),r=d.r/cellM,r2=r*r;
     for(let y=Math.max(0,Math.floor(p.y-r));y<=Math.min(n-1,Math.ceil(p.y+r));y++)for(let x=Math.max(0,Math.floor(p.x-r));x<=Math.min(n-1,Math.ceil(p.x+r));x++){
       if((x-p.x)**2+(y-p.y)**2>r2)continue;const k=y*n+x,k2=cls[k];if(k2===0||k2===1||k2===6)c[k]*=12;}});
   return c;
@@ -33,8 +36,8 @@ function dp(pts,a,b,tol,keep){ // Douglas-Peucker on pts[a..b] (metres)
   if(mx>tol){dp(pts,a,mi,tol,keep);keep.add(mi);dp(pts,mi,b,tol,keep);}
 }
 const brg=(a,b)=>(Math.atan2(b[0]-a[0],-(b[1]-a[1]))*180/Math.PI+360)%360; // metres, y down = south
-function plan(prep,n,corners,cellM,from,to,nogo,SM){
-  const c=buildCost(prep,n,corners,cellM,nogo,SM),a=SM.lonLatToPixel(corners,n,from.lng,from.lat),b=SM.lonLatToPixel(corners,n,to.lng,to.lat);
+function plan(prep,n,corners,cellM,from,to,nogo,SM,fields){
+  const c=buildCost(prep,n,corners,cellM,nogo,SM,fields),a=SM.lonLatToPixel(corners,n,from.lng,from.lat),b=SM.lonLatToPixel(corners,n,to.lng,to.lat);
   if(!(a.x>=0&&a.y>=0&&a.x<n&&a.y<n&&b.x>=0&&b.y>=0&&b.x<n&&b.y<n))return {error:'outside'};
   const s=snap(c,n,a.x,a.y),t=snap(c,n,b.x,b.y);if(!s||!t)return {error:'blocked'};
   const path=astar(c,n,s[0],s[1],t[0],t[1]);if(!path)return {error:'none'};

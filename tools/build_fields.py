@@ -53,7 +53,7 @@ lab = np.zeros((n, n), np.int32); nxt = 1
 for kv in np.unique(key[open_]):
     cc, k = ndi.label((key == kv) & open_); lab[cc > 0] = cc[cc > 0] + nxt - 1; nxt += k
 # tiny specks join the neighbouring field
-sizes = np.bincount(lab.ravel()); small = sizes < 12; small[0] = False
+sizes = np.bincount(lab.ravel()); small = sizes < 60; small[0] = False
 lab[small[lab]] = 0
 idx = ndi.distance_transform_edt(lab == 0, return_distances=False, return_indices=True)
 filled = lab[idx[0], idx[1]]; lab = np.where(open_, filled, 0)

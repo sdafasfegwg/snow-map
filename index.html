@@ -31,7 +31,7 @@
   #guide{position:fixed;left:10px;right:10px;bottom:calc(var(--nav) + 12px);z-index:22;background:#0f1720f7;color:#e7eef5;border-radius:18px;padding:12px 14px;box-shadow:0 2px 14px #000a;display:none}
   #guide .gt{font-size:18px;font-weight:700;line-height:1.25}#guide .gs{font-size:13px;opacity:.75;margin-top:4px}
   #guide .gb{display:flex;gap:6px;margin-top:10px}#guide .gb button{flex:1;border:0;border-radius:12px;padding:10px 4px;font-size:13px;font-weight:600;background:#243342;color:#e7eef5}
-  #guide .gb button.red{background:#7a2a2d}
+  #guide .gb button.red{background:#7a2a2d}#guide .gb{flex-wrap:wrap}#guide .gb button{min-height:54px;font-size:15px}#guide .gb button.red{flex-basis:100%}
   .badx{width:20px;height:20px;border-radius:50%;background:#e5484d;color:#fff;font:700 12px/20px sans-serif;text-align:center;border:2px solid #fff;box-shadow:0 1px 4px #0008}
   .rate{display:flex;gap:6px;margin-top:8px}.rate button{flex:1;border:0;border-radius:10px;padding:8px 4px;font-size:12px;font-weight:600;background:#e8f0fe;color:#1a73e8}
   #ask{position:fixed;left:12px;right:12px;bottom:calc(var(--nav) + 14px);z-index:20;background:#0f1720f5;color:#e7eef5;border-radius:16px;padding:12px 14px;box-shadow:0 2px 12px #0008;font-size:14px}
@@ -81,7 +81,7 @@
 <div id="when"><button class="w on" data-fc="0">Now</button><button class="w" data-fc="6">6 h</button><button class="w" data-fc="24">Tomorrow</button><button class="w" data-fc="48">2 days</button></div>
 <div id="chips"><button id="snow" class="chip" type="button">Top spots</button><button id="viewBtn" class="chip" type="button">Show: Top 5</button><span class="sep"></span><button class="chip on" data-mode="score">Best spots</button><button class="chip" data-mode="depth">Depth</button><button class="chip" data-mode="firm">Firmness</button><span class="sep"></span><button id="layersBtn" class="chip" type="button">Layers</button><div id="layers"><button id="sat" class="chip" type="button">Satellite</button><button id="radar" class="chip on" type="button">Radar</button><button id="spotsBtn" class="chip on" type="button">Spot markers</button><button id="copyRat" class="chip" type="button">Copy my ratings</button><button id="clrNogo" class="chip" type="button">Clear blocked fields</button><button class="chip" data-mode="off">Colours off</button></div></div>
 <div id="legend"></div>
-<div id="guide"><div class="gt" id="gt"></div><div class="gs" id="gs"></div><div class="gb"><button id="gBad" class="red" type="button">Route doesn't work</button><button id="gVoice" type="button">Voice on</button><button id="gStop" type="button">Stop</button></div></div>
+<div id="guide"><div class="gt" id="gt"></div><div class="gs" id="gs"></div><div class="gb"><button id="gBad" class="red" type="button">Fence here</button><button id="gVoice" type="button">Voice on</button><button id="gListen" type="button">Voice cmd: off</button><button id="gStop" type="button">Stop</button></div></div>
 <div id="sheet"><div id="sheetBody"></div></div>
 <button id="me" title="Center on me">&#9678;</button>
 <div id="page-home" class="page on"><h1>Snow Home</h1><div id="liveCard" class="card"></div><div id="homeBody" class="card">Loading weather...</div></div>
@@ -92,7 +92,7 @@
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script src="snowmodel.js?v=19"></script>
-<script src="nav.js?v=1"></script>
+<script src="nav.js?v=2"></script>
 <script>
 // Test page: free map (MapLibre + OpenStreetMap tiles) + live GPS dot + pins.
 // ===== DATA SOURCES: one place to see licences and what to swap for commercial use =====
@@ -222,6 +222,14 @@ async function weatherForModel(lng,lat){
     hours.push({t:h.time[i],snow:h.snowfall[i]||0,temp:h.temperature_2m[i]??0,wind:h.wind_speed_10m[i]||0,dir:h.wind_direction_10m[i]||0,depth:h.snow_depth&&h.snow_depth[i]!=null?h.snow_depth[i]*100:null});}
   return {hours,now,H:(d.current.snow_depth||0)*100};
 }
+let fields=null;
+function loadFields(n){loadImg('tiles/'+TILE+'/fields.png?v=1').then(im=>{
+  const cv=document.createElement('canvas');cv.width=cv.height=n;const cx=cv.getContext('2d',{willReadFrequently:true});cx.drawImage(im,0,0);
+  const d=cx.getImageData(0,0,n,n).data,id=new Uint16Array(n*n),ty=new Uint8Array(n*n);
+  for(let i=0;i<n*n;i++){id[i]=d[i*4]*256+d[i*4+1];ty[i]=d[i*4+2];}
+  fields={id,type:ty,blocked:new Set()};syncBlocked();}).catch(e=>console.log('no fields',e));}
+function fieldAt(lat,lng){if(!fields)return 0;const p=SnowModel.lonLatToPixel(tileMeta.corners,tileMeta.size,lng,lat),x=Math.round(p.x),y=Math.round(p.y),n=tileMeta.size;return x<0||y<0||x>=n||y>=n?0:fields.id[y*n+x];}
+function syncBlocked(){if(!fields)return;fields.blocked=new Set();blockedPts.forEach(b=>{const f=fieldAt(b.lat,b.lng);if(f)fields.blocked.add(f);});}
 async function runModel(){
   if(tileBusy)return;tileBusy=true;
   try{
@@ -231,6 +239,7 @@ async function runModel(){
       const cv=document.createElement('canvas');cv.width=cv.height=n;
       const cx=cv.getContext('2d',{willReadFrequently:true});cx.drawImage(im,0,0);
       prep=SnowModel.prepare(cx.getImageData(0,0,n,n).data,n,tileMeta.cellMeters);try{SnowModel.suppressDitch(prep,tileMeta.corners);SnowModel.addTraps(prep,tileMeta.corners);}catch(e){console.log("suppressDitch",e);}
+      loadFields(n);
     }
     if(!wCache||Date.now()-wCache.at>15*60000){wCache={w:await weatherForModel(tileMeta.center[0],tileMeta.center[1]),at:Date.now()};}
     if(Date.now()-live.at>10*60000)await liveSnow(tileMeta.center[0],tileMeta.center[1]);
@@ -260,6 +269,7 @@ function onPos(p){
   const kmh=speed!=null?(speed*3.6).toFixed(0)+' km/h':'-';
   try{askNear(lat,lng);}catch(e){}
   try{navUpdate(lat,lng);}catch(e){console.log('nav',e);}
+  try{if(navS){const sp=speed||0;if(sp<0.8){navS.still=navS.still||Date.now();if(Date.now()-navS.still>10000&&Date.now()-(navS.askedStop||0)>120000&&prep){const k=SnowModel.lonLatToPixel(tileMeta.corners,tileMeta.size,lng,lat),c=prep.cls[Math.round(k.y)*tileMeta.size+Math.round(k.x)];if(c===0||c===6){navS.askedStop=Date.now();say('You stopped in a field. If there is a fence, say fence, or tap the red button.');}}}else navS.still=0;}}catch(e){}
   bar.textContent='GPS: '+lat.toFixed(5)+', '+lng.toFixed(5)+'  |  accuracy '+Math.round(accuracy)+' m  |  speed '+kmh;
 }
 function onErr(e){bar.textContent='No GPS ('+e.message+'). Showing Dalmeny. Location needs https and permission.';}
@@ -525,8 +535,10 @@ document.getElementById('spotsBtn').onclick=()=>{
   spotsOn=!spotsOn;document.getElementById('spotsBtn').classList.toggle('on',spotsOn);
   spotMarkers.concat(badMarkers).forEach(m=>m.getElement().style.display=spotsOn?'':'none');};
 // ---- Sled navigation: spoken directions across fields ----
-let nogo=[],navS=null,voiceOn=true,wake=null;
+let nogo=[],navS=null,voiceOn=true,wake=null,blockedPts=[];
 try{nogo=JSON.parse(localStorage.getItem('nogo')||'[]');}catch(e){}
+try{blockedPts=JSON.parse(localStorage.getItem('blockedFields')||'[]');}catch(e){}
+const saveBlocked=()=>{try{localStorage.setItem('blockedFields',JSON.stringify(blockedPts));}catch(e){}};
 const saveNogo=()=>{try{localStorage.setItem('nogo',JSON.stringify(nogo));}catch(e){}};
 function say(t){document.getElementById('gt').textContent=t;if(!voiceOn||!window.speechSynthesis)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.rate=1;speechSynthesis.speak(u);}catch(e){}}
 function drawRoute(r){
@@ -542,7 +554,7 @@ function startNav(goal,quiet){
   if(!prep||!tileMeta){toast('Map is still loading.');return;}
   const from=lastPos?{lat:lastPos[1],lng:lastPos[0]}:{lat:map.getCenter().lat,lng:map.getCenter().lng};
   if(!lastPos&&!quiet)toast('No GPS yet, so starting from the map centre.');
-  const r=Nav.plan(prep,tileMeta.size,tileMeta.corners,tileMeta.cellMeters,from,goal,nogo,SnowModel);
+  const r=Nav.plan(prep,tileMeta.size,tileMeta.corners,tileMeta.cellMeters,from,goal,nogo,SnowModel,fields);
   if(r.error){toast(r.error==='outside'?'That is outside the map area.':'No sled route found.');return;}
   navS={goal,r,leg:0,said:{},off:0,lastRe:Date.now()};
   drawRoute(r);document.getElementById('guide').style.display='block';document.getElementById('sheet').classList.remove('open');holdScreen(true);
@@ -553,7 +565,7 @@ function startNav(goal,quiet){
   const b=r.path.reduce((a,p)=>[Math.min(a[0],p[0]),Math.min(a[1],p[1]),Math.max(a[2],p[0]),Math.max(a[3],p[1])],[999,999,-999,-999]);
   map.fitBounds([[b[0],b[1]],[b[2],b[3]]],{padding:70,maxZoom:15});
 }
-function stopNav(){navS=null;drawRoute(null);document.getElementById('guide').style.display='none';holdScreen(false);try{speechSynthesis.cancel();}catch(e){}}
+function stopNav(){listen(false);document.getElementById('gListen').textContent='Voice cmd: off';navS=null;drawRoute(null);document.getElementById('guide').style.display='none';holdScreen(false);try{speechSynthesis.cancel();}catch(e){}}
 function xy(lat,lng){const p=SnowModel.lonLatToPixel(tileMeta.corners,tileMeta.size,lng,lat),m=tileMeta.cellMeters;return [p.x*m,p.y*m];}
 function navUpdate(lat,lng){
   if(!navS)return;const r=navS.r,me=xy(lat,lng);
@@ -574,14 +586,34 @@ function navUpdate(lat,lng){
 document.getElementById('gStop').onclick=stopNav;
 document.getElementById('clrNogo').onclick=function(){nogo=[];saveNogo();this.textContent='Cleared';};
 document.getElementById('gVoice').onclick=function(){voiceOn=!voiceOn;this.textContent=voiceOn?'Voice on':'Voice off';if(!voiceOn)try{speechSynthesis.cancel();}catch(e){}};
-document.getElementById('gBad').onclick=()=>{
+function markFence(){
   if(!navS)return;const r=navS.r,here=lastPos?[lastPos[0],lastPos[1]]:r.path[0];
   let bi=0,bd=1e9;r.path.forEach((p,i)=>{const d=Math.hypot(p[0]-here[0],(p[1]-here[1])*1.6);if(d<bd){bd=d;bi=i;}});
-  const cells=r.cells,cl=prep.cls,out=[];
+  const cells=r.cells,cl=prep.cls,g=navS.goal;
+  if(fields){
+    const f0=fields.id[cells[bi]];let hit=null;
+    for(let i=bi;i<Math.min(r.path.length,bi+30);i++){const f=fields.id[cells[i]];if(f&&f!==f0&&(cl[cells[i]]===0||cl[cells[i]]===6)){hit=i;break;}}
+    if(hit===null&&f0&&(cl[cells[bi]]===0||cl[cells[bi]]===6))hit=bi;
+    if(hit===null){toast('The next part is already road. Nothing to avoid.');return;}
+    blockedPts.push({lng:r.path[hit][0],lat:r.path[hit][1],at:Date.now()});saveBlocked();syncBlocked();
+    navS=null;toast('Fenced field saved. Finding another way.');startNav(g,true);return;}
+  const out=[];
   for(let i=bi;i<Math.min(r.path.length,bi+22);i+=3)if(cl[cells[i]]===0||cl[cells[i]]===1||cl[cells[i]]===6)out.push({lng:r.path[i][0],lat:r.path[i][1],r:75,at:Date.now()});
   if(!out.length){toast('The next part is already road. Nothing to avoid.');return;}
-  nogo.push(...out);saveNogo();const g=navS.goal;navS=null;toast('Okay, avoiding that field.');startNav(g,true);
-};
+  nogo.push(...out);saveNogo();navS=null;toast('Okay, avoiding that field.');startNav(g,true);
+}
+document.getElementById('gBad').onclick=markFence;
+let rec=null;
+function listen(on){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!on){if(rec){const x=rec;rec=null;x.onend=null;try{x.stop();}catch(e){}}return;}
+  if(!SR){toast('This browser cannot hear voice commands. Use the button.');document.getElementById('gListen').textContent='Voice cmd: n/a';return;}
+  rec=new SR();rec.continuous=true;rec.interimResults=false;rec.lang='en-CA';
+  rec.onresult=e=>{const t=[...e.results].slice(e.resultIndex).map(r=>r[0].transcript).join(' ').toLowerCase();if(/fence|fents|blocked|no way|doesn.?t work/.test(t))markFence();};
+  rec.onend=()=>{if(rec)try{rec.start();}catch(e){}};
+  try{rec.start();}catch(e){}
+}
+document.getElementById('gListen').onclick=function(){const on=!rec;listen(on);this.textContent='Voice cmd: '+(on?'on':'off');if(on)toast('Say "fence" when you hit one.');};
 document.getElementById('viewBtn').onclick=function(){
   viewMode=viewMode==='top5'?'closest':viewMode==='closest'?'all':'top5';
   this.textContent='Show: '+({top5:'Top 5',closest:'Closest',all:'All'})[viewMode];
