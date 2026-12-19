@@ -139,7 +139,7 @@ Image.fromarray(rgba, "RGBA").save(f"tiles/{name}/land.png")
 def corner(px, py):
     lo, la = to_ll.transform(x0 + px * cell, y0 - py * cell); return [round(lo, 6), round(la, 6)]
 meta = {
-  "name": name, "size": n, "cellMeters": cell, "built": datetime.date.today().isoformat(),
+  "name": name, "size": n, "cellMeters": cell, "built": datetime.datetime.utcnow().strftime('%Y-%m-%dT%H%M'),
   "corners": [corner(0, 0), corner(n, 0), corner(n, n), corner(0, n)],  # TL TR BR BL
   "center": [lon, lat],
   "classes": {"0": "open", "1": "trees", "2": "built-up", "3": "water", "4": "road", "5": "fence", "6": "ditch"},
