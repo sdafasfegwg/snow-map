@@ -4,7 +4,7 @@
 const DIRS=[[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1]]; // step toward wind source: N,NE,E,SE,S,SW,W,NW
 const CAP=1000;
 const PARAMS={keepCold:0.8,keepWarm:0.3,tCold:-5,tMild:0,thrCold:20,thrMild:30,thrWarm:40,
-  hourlyMove:0.08,shelterM:270,terrain:0.25,fullDriftFrac:0.4,ditch:0.15,hollow:0.2};
+  hourlyMove:0.08,shelterM:150,terrain:0.25,fullDriftFrac:0.4,ditch:0.8,hollow:0.5};
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const kern=r=>(Math.min(r,3)/3)*Math.exp(-Math.max(0,r-3)/10); // r in 10 m units
 
