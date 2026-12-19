@@ -12,6 +12,8 @@
   #sat{position:absolute;right:12px;bottom:96px;z-index:5;height:44px;padding:0 14px;border-radius:22px;border:0;background:#fff;font-size:14px;font-weight:600;box-shadow:0 2px 8px #0005}
   #snow{position:absolute;right:12px;bottom:148px;z-index:5;height:44px;padding:0 14px;border-radius:22px;border:0;background:#fff;font-size:14px;font-weight:600;box-shadow:0 2px 8px #0005}
   #snow.on{background:#cfe8ff}
+  #plain{position:absolute;right:12px;bottom:200px;z-index:5;height:44px;padding:0 14px;border-radius:22px;border:0;background:#fff;font-size:14px;font-weight:600;box-shadow:0 2px 8px #0005}
+  #plain.on{background:#cfe8ff}
   #me{position:absolute;right:12px;bottom:34px;z-index:5;width:52px;height:52px;border-radius:50%;border:0;background:#1a73e8;color:#fff;font-size:22px;box-shadow:0 2px 8px #0005}
   .dot{width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 2px #1a73e855,0 1px 6px #0006}
   .pin{width:16px;height:16px;border-radius:50% 50% 50% 0;background:#e8431a;border:2px solid #fff;transform:rotate(-45deg);box-shadow:0 1px 5px #0006}
@@ -23,6 +25,7 @@
 <div id="map"></div>
 <button id="sat" type="button">Satellite</button>
 <button id="snow" type="button">Snow cover</button>
+<button id="plain" type="button">Plain</button>
 <button id="me" title="Center on me">&#9678;</button>
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
@@ -37,21 +40,24 @@ const map=new maplibregl.Map({
     sat:{type:'raster',tileSize:256,maxzoom:17,
     tiles:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
     attribution:'Imagery &copy; Esri, Maxar, Earthstar Geographics'}},
-    layers:[{id:'osm',type:'raster',source:'osm'},{id:'sat',type:'raster',source:'sat',layout:{visibility:'none'}}]}
+    layers:[{id:'bg',type:'background',paint:{'background-color':'#1b2733'},layout:{visibility:'none'}},{id:'osm',type:'raster',source:'osm'},{id:'sat',type:'raster',source:'sat',layout:{visibility:'none'}}]}
 });
 map.addControl(new maplibregl.NavigationControl({showCompass:true}),'top-left');
 map.addControl(new maplibregl.ScaleControl({unit:'metric'}),'bottom-left');
 
-let satOn=false;
-document.getElementById('sat').onclick=function(){
-  satOn=!satOn;
-  map.setLayoutProperty('sat','visibility',satOn?'visible':'none');
-  map.setLayoutProperty('osm','visibility',satOn?'none':'visible');
-  this.textContent=satOn?'Map':'Satellite';
-};
+let satOn=false,plain=false;
+function applyBase(){
+  map.setLayoutProperty('osm','visibility',(!plain&&!satOn)?'visible':'none');
+  map.setLayoutProperty('sat','visibility',(!plain&&satOn)?'visible':'none');
+  map.setLayoutProperty('bg','visibility',plain?'visible':'none');
+  document.getElementById('sat').textContent=satOn?'Map':'Satellite';
+  document.getElementById('plain').className=plain?'on':'';
+}
+document.getElementById('sat').onclick=()=>{satOn=!satOn;plain=false;applyBase();};
+document.getElementById('plain').onclick=()=>{plain=!plain;applyBase();};
 // ---- NASA snow cover (daily satellite, low detail) ----
 // Nothing is downloaded until you tap the button. Tiles are tiny (low detail) and only for what is on screen.
-let snowOn=false,snowBack=2,snowDate=dayStr(2),stepping=false;
+let snowLoaded=false,snowOn=false,snowBack=2,snowDate=dayStr(2),stepping=false;
 function dayStr(back){return new Date(Date.now()-back*864e5).toISOString().slice(0,10);}
 function snowTiles(date){
   return ['https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_NDSI_Snow_Cover/default/'+date+'/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png'];
@@ -71,6 +77,7 @@ function setSnow(on){
       map.setPaintProperty('osm','raster-saturation',-1);
       map.setPaintProperty('osm','raster-brightness-max',0.7);
       snowLabel('Snow: loading...');
+      snowLoaded=false;setTimeout(()=>{if(snowOn&&!snowLoaded)snowLabel('Snow: slow or blocked');},20000);
     } else {
       if(map.getLayer('snow'))map.setLayoutProperty('snow','visibility','none');
       map.setPaintProperty('osm','raster-saturation',0);
@@ -80,7 +87,7 @@ function setSnow(on){
   }catch(err){snowLabel('Snow: error');}
 }
 snowBtn.onclick=()=>setSnow(!snowOn);
-map.on('sourcedata',e=>{ if(e.sourceId==='snow'&&e.isSourceLoaded&&snowOn&&!e.error)snowLabel(); });
+map.on('sourcedata',e=>{ if(e.sourceId==='snow'&&e.isSourceLoaded&&snowOn&&!e.error){snowLoaded=true;snowLabel();} });
 map.on('error',e=>{
   if(e.sourceId!=='snow'||!snowOn)return;
   const st=e.error&&e.error.status;
@@ -88,8 +95,9 @@ map.on('error',e=>{
     stepping=true;
     setTimeout(()=>{snowBack++;snowDate=dayStr(snowBack);map.getSource('snow').setTiles(snowTiles(snowDate));snowLabel('Snow: loading...');stepping=false;},1200);
   } else if(st===404){snowLabel('Snow: no data');}
-  else {snowLabel('Snow: no signal');}            // offline or slow: keep what is already drawn, never step back
+  else {snowLabel(st?'Snow: error '+st:'Snow: blocked or no signal');}            // offline or slow: keep what is already drawn, never step back
 });
+map.on('load',()=>setSnow(true));   // snow is on by default
 // every 6 hours, only if the layer is on, the page is open and online: swap in a newer day quietly
 setInterval(()=>{
   if(!snowOn||document.visibilityState!=='visible'||!navigator.onLine||!map.getSource('snow'))return;
