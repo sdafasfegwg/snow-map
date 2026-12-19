@@ -42,8 +42,10 @@ function prepare(rgba,n,cell){
 // hours: [{t:'2026-12-18T14:00',snow:cm,temp:C,wind:km/h,dir:deg wind comes FROM}] oldest first, up to now.
 function simulate(hours,P=PARAMS){
   const dmax={};hours.forEach(h=>{const d=h.t.slice(0,10);dmax[d]=Math.max(dmax[d]===undefined?-99:dmax[d],h.temp);});
-  let pool=0;const W=new Float64Array(8),Wp=new Float64Array(8);
+  let pool=0,hard=0.3;const W=new Float64Array(8),Wp=new Float64Array(8);
   for(const h of hours){
+    // surface hardness 0..1: wind packs it, fresh snow buries it, thaw then freeze crusts it, cold calm settles it slowly
+    {const sn=h.snow||0,wv=h.wind||0;hard*=Math.max(0,1-Math.min(1,sn*0.25));if(wv>20)hard+=Math.min(0.10,(wv-20)/200)*(1-hard);hard+=(h.temp>-1?0.015:0.003)*(1-hard);}
     const dm=dmax[h.t.slice(0,10)];
     pool*=Math.pow(dm<0?P.keepCold:P.keepWarm,1/24);
     pool+=h.snow||0;
@@ -56,7 +58,7 @@ function simulate(hours,P=PARAMS){
       W[k0]+=m*(1-f);W[(k0+1)%8]+=m*f;
     }
   }
-  return {W,pool,Wp};
+  return {W,pool,Wp,hard};
 }
 
 // H = regional snow depth in cm from the weather model. Pattern comes from the drift model, total from H.
@@ -101,9 +103,9 @@ function predict(prep,sim,H,traps=[],P=PARAMS){
     depth[i]=Math.min(depth[i]*scale,4*H+4);if(depth[i]>max)max=depth[i];
     let md=CAP;for(let k=0;k<8;k++)if(du[k][i]<md)md=du[k][i];
     const near=clamp(1-md/60,0,1);
-    firm[i]=clamp(0.55+c*(0.4*sc[i]+0.2*Math.min(dn[i],1.5))-0.35*near,0.05,1);
+    firm[i]=clamp((0.25+0.6*(sim.hard===undefined?0.5:sim.hard))+c*(0.4*sc[i]+0.2*Math.min(dn[i],1.5))-0.35*near,0.05,1);
   }
-  return {depth,firm,dn,sc,H,max,n,N,c,W,sumW,traps,wconc};
+  return {depth,firm,dn,sc,H,max,n,N,c,W,sumW,traps,wconc,hard:sim.hard};
 }
 
 function firmWord(f){return f<0.35?'soft, deep':f<0.6?'packed':'wind-hard';}

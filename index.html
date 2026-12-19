@@ -63,7 +63,7 @@
 <div id="bar">Starting... Long-press the map to drop a pin.</div>
 <div id="map"></div>
 <button id="sideTab" type="button" title="Hide or show controls">&#9656;</button>
-<div id="chips"><button id="snow" class="chip" type="button">Spot list</button><span class="sep"></span><button class="chip on" data-mode="score">Score</button><button class="chip" data-mode="depth">Depth</button><button class="chip" data-mode="firm">Firmness</button><button class="chip" data-mode="off">Off</button><span class="sep"></span><button id="sat" class="chip" type="button">Satellite</button><button id="radar" class="chip on" type="button">Radar</button><button id="spotsBtn" class="chip on" type="button">Spot markers</button></div>
+<div id="chips"><button id="snow" class="chip" type="button">Spot list</button><span class="sep"></span><button class="chip on" data-mode="score">Score</button><button class="chip" data-mode="depth">Depth</button><button class="chip" data-mode="firm">Firmness</button><button class="chip" data-mode="off">Off</button><span class="sep"></span><button class="chip on" data-fc="0">Now</button><button class="chip" data-fc="6">In 6 h</button><button class="chip" data-fc="24">Tomorrow</button><button class="chip" data-fc="48">In 2 days</button><span class="sep"></span><button id="sat" class="chip" type="button">Satellite</button><button id="radar" class="chip on" type="button">Radar</button><button id="spotsBtn" class="chip on" type="button">Spot markers</button></div>
 <div id="sheet"><div id="sheetBody"></div></div>
 <button id="me" title="Center on me">&#9678;</button>
 <div id="page-home" class="page on"><h1>Snow Home</h1><div id="liveCard" class="card"></div><div id="homeBody" class="card">Loading weather...</div></div>
@@ -73,7 +73,7 @@
 <nav id="nav"><button data-tab="home" class="on"><span>&#127968;</span>Home</button><button data-tab="map"><span>&#128506;</span>Map</button><button data-tab="pins"><span>&#128205;</span>Pins</button><button data-tab="group"><span>&#128101;</span>Group</button></nav>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="snowmodel.js?v=11"></script>
+<script src="snowmodel.js?v=12"></script>
 <script>
 // Test page: free map (MapLibre + OpenStreetMap tiles) + live GPS dot + pins.
 // ===== DATA SOURCES: one place to see licences and what to swap for commercial use =====
@@ -191,17 +191,17 @@ setInterval(()=>{
 },3*3600*1000);
 
 // ---- Drift prediction: static land tile (built once by a GitHub Action) + weather, maths runs on the phone ----
-const TILE='dalmeny';let tileMeta=null,prep=null,spotMarkers=[],tileBusy=false,cur=null,mode='score',spotsOn=true;
+const TILE='dalmeny';let wCache=null,fcOff=0,tileMeta=null,prep=null,spotMarkers=[],tileBusy=false,cur=null,mode='score',spotsOn=true;
 function loadImg(url){return new Promise((ok,no)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=no;im.src=url;});}
 async function weatherForModel(lng,lat){
   const W=SOURCES.weather;
   if(COMMERCIAL_MODE&&!W.commercialOk&&!W.apikey)throw new Error('weather key needed');
-  const url=W.base+'?latitude='+lat+'&longitude='+lng+'&hourly=snowfall,temperature_2m,wind_speed_10m,wind_direction_10m&current=snow_depth&past_days=14&forecast_days=1&wind_speed_unit=kmh&timezone=auto'+(W.apikey?'&apikey='+W.apikey:'');
+  const url=W.base+'?latitude='+lat+'&longitude='+lng+'&hourly=snowfall,temperature_2m,wind_speed_10m,wind_direction_10m,snow_depth&current=snow_depth&past_days=14&forecast_days=3&wind_speed_unit=kmh&timezone=auto'+(W.apikey?'&apikey='+W.apikey:'');
   const r=await fetch(url);if(!r.ok)throw new Error('weather '+r.status);
   const d=await r.json(),now=d.current.time,h=d.hourly,hours=[];
-  for(let i=0;i<h.time.length;i++){if(h.time[i]>now)break;
-    hours.push({t:h.time[i],snow:h.snowfall[i]||0,temp:h.temperature_2m[i]??0,wind:h.wind_speed_10m[i]||0,dir:h.wind_direction_10m[i]||0});}
-  return {hours,H:(d.current.snow_depth||0)*100};
+  for(let i=0;i<h.time.length;i++){
+    hours.push({t:h.time[i],snow:h.snowfall[i]||0,temp:h.temperature_2m[i]??0,wind:h.wind_speed_10m[i]||0,dir:h.wind_direction_10m[i]||0,depth:h.snow_depth&&h.snow_depth[i]!=null?h.snow_depth[i]*100:null});}
+  return {hours,now,H:(d.current.snow_depth||0)*100};
 }
 async function runModel(){
   if(tileBusy)return;tileBusy=true;
@@ -213,12 +213,16 @@ async function runModel(){
       const cx=cv.getContext('2d',{willReadFrequently:true});cx.drawImage(im,0,0);
       prep=SnowModel.prepare(cx.getImageData(0,0,n,n).data,n,tileMeta.cellMeters);try{SnowModel.suppressDitch(prep,tileMeta.corners);}catch(e){console.log("suppressDitch",e);}
     }
-    const w=await weatherForModel(tileMeta.center[0],tileMeta.center[1]);
+    if(!wCache||Date.now()-wCache.at>15*60000){wCache={w:await weatherForModel(tileMeta.center[0],tileMeta.center[1]),at:Date.now()};}
     if(Date.now()-live.at>10*60000)await liveSnow(tileMeta.center[0],tileMeta.center[1]);
-    {const lr=effRate();if(lr>0&&w.hours.length){const l=w.hours[w.hours.length-1];l.snow=Math.max(l.snow,lr);}}
+    const w0=wCache.w,nowIdx=w0.hours.reduce((a,x,i)=>x.t<=w0.now?i:a,0),endIdx=Math.min(w0.hours.length-1,nowIdx+fcOff);
+    const hrs=w0.hours.slice(0,endIdx+1).map(x=>({...x}));
+    if(!fcOff){const lr=effRate();if(lr>0&&hrs.length){const l=hrs[hrs.length-1];l.snow=Math.max(l.snow,lr);}}
+    const w={hours:hrs,H:(fcOff&&hrs[endIdx].depth!=null)?hrs[endIdx].depth:w0.H};
     const sim=SnowModel.simulate(w.hours),n=tileMeta.size,traps=pins.map(p=>SnowModel.lonLatToPixel(tileMeta.corners,n,p.lng,p.lat)).filter(t=>t.x>=0&&t.y>=0&&t.x<n&&t.y<n),pred=SnowModel.predict(prep,sim,w.H,traps);
     cur={pred,spots:SnowModel.spots(prep,pred),n};
-    modelText=pred.c<0.15?'Snow '+Math.round(w.H)+' cm, little drifting yet':'Snow '+Math.round(w.H)+' cm, drifts to '+Math.round(pred.max)+' cm';
+    const fcLbl=fcOff?(fcOff<24?'In '+fcOff+' h: ':fcOff===24?'Tomorrow: ':'In '+(fcOff/24)+' days: '):'',hw=pred.hard>0.7?', wind-hard surface':pred.hard>0.45?', packed surface':', soft surface';
+    modelText=fcLbl+(pred.c<0.15?'Snow '+Math.round(w.H)+' cm, little drifting yet':'Snow '+Math.round(w.H)+' cm, drifts to '+Math.round(pred.max)+' cm')+hw;
     paint();renderSpots();
     if(map.getLayer('depth'))map.setLayoutProperty('depth','visibility','none'); // detailed tile replaces the coarse blobs
   }catch(err){console.warn('model',err);}
@@ -426,6 +430,7 @@ function renderSheet(){
     const i=+r.dataset.i,s=cur.spots[i];document.getElementById('sheet').classList.remove('open');
     map.flyTo({center:s.ll,zoom:16});const pp=spotMarkers[i].getPopup();if(!pp.isOpen())spotMarkers[i].togglePopup();});
 }
+document.querySelectorAll('#chips [data-fc]').forEach(b=>b.onclick=()=>{fcOff=+b.dataset.fc;document.querySelectorAll('#chips [data-fc]').forEach(x=>x.classList.toggle('on',x===b));tileBusy=false;runModel();});
 document.querySelectorAll('#chips [data-mode]').forEach(b=>b.onclick=()=>{
   mode=b.dataset.mode;document.querySelectorAll('#chips [data-mode]').forEach(x=>x.classList.toggle('on',x===b));
   setSnow(mode!=='off');paint();});
