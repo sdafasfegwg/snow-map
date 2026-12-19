@@ -15,13 +15,19 @@
   .lv.sel{background:#1a73e8;color:#fff}
   #chips::-webkit-scrollbar{display:none}
   .chip{flex:none;border:0;border-radius:14px;padding:8px 6px;width:92px;font-size:12px;font-weight:600;background:#0f1720e6;color:#e7eef5;box-shadow:0 1px 6px #0006}
-  #bar{position:absolute;left:56px;top:10px;max-width:calc(100% - 120px);z-index:5;background:#0f1720d9;color:#b9c9d8;border-radius:12px;padding:5px 10px;font-size:11px;box-sizing:border-box;pointer-events:none;animation:barfade .4s 8s forwards}
+  #bar{position:absolute;left:56px;top:54px;max-width:calc(100% - 120px);z-index:5;background:#0f1720d9;color:#b9c9d8;border-radius:12px;padding:5px 10px;font-size:11px;box-sizing:border-box;pointer-events:none;animation:barfade .4s 8s forwards}
   @keyframes barfade{to{opacity:0;visibility:hidden}}
   #chips{position:absolute;right:8px;top:54px;z-index:5;display:flex;flex-direction:column;gap:6px;transition:transform .25s,opacity .25s}
   #chips.hide{transform:translateX(130%);opacity:0;pointer-events:none}
   #sideTab{position:absolute;right:8px;top:10px;z-index:6;width:92px;height:34px;border:0;border-radius:14px;background:#0f1720e6;color:#e7eef5;font-size:18px;font-weight:700;box-shadow:0 1px 6px #0006}
   #me{position:absolute;right:12px;bottom:calc(var(--nav) + 14px);z-index:5;width:52px;height:52px;border-radius:50%;border:0;background:#1a73e8;color:#fff;font-size:22px;box-shadow:0 2px 8px #0005}
   .chip.on{background:#5bc0eb;color:#06121c}
+  #when{position:absolute;left:46px;right:108px;top:10px;z-index:5;display:flex;gap:4px;background:#0f1720e6;border-radius:14px;padding:3px;box-shadow:0 1px 6px #0006}
+  #when .w{flex:1;border:0;border-radius:11px;padding:7px 2px;font-size:12px;font-weight:600;background:none;color:#cfdbe6}
+  #when .w.on{background:#5bc0eb;color:#06121c}
+  #layers{display:none;flex-direction:column;gap:6px}#layers.open{display:flex}
+  #legend{position:absolute;left:8px;bottom:calc(var(--nav) + 40px);z-index:5;background:#0f1720e6;color:#e7eef5;border-radius:12px;padding:7px 10px;font-size:11px;box-shadow:0 1px 6px #0006;min-width:150px}
+  #legend .bar{height:8px;border-radius:4px;margin:5px 0 3px}#legend .ends{display:flex;justify-content:space-between;color:#b9c9d8}
   .sep{flex:none;height:1px;background:#ffffff40;margin:2px 8px}
   #sheet{position:fixed;left:0;right:0;bottom:var(--nav);z-index:12;max-height:46vh;overflow-y:auto;background:#0f1720f5;color:#e7eef5;border-radius:18px 18px 0 0;transform:translateY(105%);transition:transform .25s;padding:12px 14px 16px;box-sizing:border-box}
   #sheet.open{transform:none}
@@ -30,7 +36,7 @@
   .sh-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #ffffff18}
   .sh-row .rk{flex:none;width:26px;height:26px;border-radius:50%;color:#06121c;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:13px}
   .sh-row .sub{font-size:12px;color:#9fb3c4}.sh-row .pc{margin-left:auto;font-weight:700}
-  .spot{display:flex;align-items:center;gap:4px;padding:2px 7px 2px 3px;border-radius:13px;border:2px solid #0b141c;font-size:11px;font-weight:700;color:#06121c;box-shadow:0 1px 5px #0008}
+  .spot{display:flex;align-items:center;gap:4px;padding:2px;border-radius:13px;border:2px solid #0b141c;font-size:11px;font-weight:700;color:#06121c;box-shadow:0 1px 5px #0008}
   .spot b{background:#0b141c;color:#fff;border-radius:50%;width:18px;height:18px;display:flex;align-items:center;justify-content:center;font-size:11px}
   .spot.small{width:10px;height:10px;padding:0;border-radius:50%}.spot.small b,.spot.small span{display:none}
   .dot{width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 2px #1a73e855,0 1px 6px #0006}
@@ -63,7 +69,9 @@
 <div id="bar">Starting... Long-press the map to drop a pin.</div>
 <div id="map"></div>
 <button id="sideTab" type="button" title="Hide or show controls">&#9656;</button>
-<div id="chips"><button id="snow" class="chip" type="button">Spot list</button><span class="sep"></span><button class="chip on" data-mode="score">Score</button><button class="chip" data-mode="depth">Depth</button><button class="chip" data-mode="firm">Firmness</button><button class="chip" data-mode="off">Off</button><span class="sep"></span><button class="chip on" data-fc="0">Now</button><button class="chip" data-fc="6">In 6 h</button><button class="chip" data-fc="24">Tomorrow</button><button class="chip" data-fc="48">In 2 days</button><span class="sep"></span><button id="sat" class="chip" type="button">Satellite</button><button id="radar" class="chip on" type="button">Radar</button><button id="spotsBtn" class="chip on" type="button">Spot markers</button></div>
+<div id="when"><button class="w on" data-fc="0">Now</button><button class="w" data-fc="6">6 h</button><button class="w" data-fc="24">Tomorrow</button><button class="w" data-fc="48">2 days</button></div>
+<div id="chips"><button id="snow" class="chip" type="button">Top spots</button><span class="sep"></span><button class="chip on" data-mode="score">Best spots</button><button class="chip" data-mode="depth">Depth</button><button class="chip" data-mode="firm">Firmness</button><span class="sep"></span><button id="layersBtn" class="chip" type="button">Layers</button><div id="layers"><button id="sat" class="chip" type="button">Satellite</button><button id="radar" class="chip on" type="button">Radar</button><button id="spotsBtn" class="chip on" type="button">Spot markers</button><button class="chip" data-mode="off">Colours off</button></div></div>
+<div id="legend"></div>
 <div id="sheet"><div id="sheetBody"></div></div>
 <button id="me" title="Center on me">&#9678;</button>
 <div id="page-home" class="page on"><h1>Snow Home</h1><div id="liveCard" class="card"></div><div id="homeBody" class="card">Loading weather...</div></div>
@@ -73,7 +81,7 @@
 <nav id="nav"><button data-tab="home" class="on"><span>&#127968;</span>Home</button><button data-tab="map"><span>&#128506;</span>Map</button><button data-tab="pins"><span>&#128205;</span>Pins</button><button data-tab="group"><span>&#128101;</span>Group</button></nav>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="snowmodel.js?v=12"></script>
+<script src="snowmodel.js?v=13"></script>
 <script>
 // Test page: free map (MapLibre + OpenStreetMap tiles) + live GPS dot + pins.
 // ===== DATA SOURCES: one place to see licences and what to swap for commercial use =====
@@ -281,7 +289,7 @@ const TABS=['home','map','pins','group'];
 function showTab(t){
   TABS.forEach(x=>{const pg=document.getElementById('page-'+x);if(pg)pg.classList.toggle('on',x===t);});
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
-  ['bar','chips','sideTab','me','sheet'].forEach(id=>document.getElementById(id).style.visibility=t==='map'?'':'hidden');
+  ['bar','when','legend','chips','sideTab','me','sheet'].forEach(id=>document.getElementById(id).style.visibility=t==='map'?'':'hidden');
   if(t==='map')setTimeout(()=>map.resize(),30);
   if(t==='pins')renderPins();
   if(t==='home')homeLoad();
@@ -391,18 +399,26 @@ setInterval(()=>{const s=map.getSource('radar');if(s&&radarOn&&document.visibili
 renderLive();
 
 // ---- Map look: mode chips, numbered spots with confidence, Top spots sheet ----
+function drawLegend(){
+  const el=document.getElementById('legend');if(!el)return;
+  if(mode==='off'||!cur){el.style.display='none';return;}el.style.display='';
+  const R=SnowModel.RAMPS[mode]||SnowModel.RAMPS.score,grad='linear-gradient(90deg,'+R.map(c=>'rgb('+c.join(',')+')').join(',')+')';
+  const T={score:['Best spots','Worse','Better'],depth:['Snow depth','0 cm',Math.round(Math.max(cur.pred.H,0.5)*2.2)+'+ cm'],firm:['Snow surface','Soft','Wind-hard']}[mode];
+  el.innerHTML='<b>'+T[0]+'</b><div class="bar" style="background:'+grad+'"></div><div class="ends"><span>'+T[1]+'</span><span>'+T[2]+'</span></div>';
+}
 function paint(){
   if(!cur||!tileMeta)return;
   const n=cur.n;
   if(mode==='off'){if(map.getLayer('drift'))map.setLayoutProperty('drift','visibility','none');return;}
   const cv=document.createElement('canvas');cv.width=cv.height=n;
   cv.getContext('2d').putImageData(new ImageData(SnowModel.colorize(prep,cur.pred,mode),n,n),0,0);
+  drawLegend();
   const url=cv.toDataURL('image/png'),src=map.getSource('drift');
   if(src)src.updateImage({url,coordinates:tileMeta.corners});
   else{
     map.addSource('drift',{type:'image',url,coordinates:tileMeta.corners});
     if(!map.getSource('credits'))map.addSource('credits',{type:'geojson',data:{type:'FeatureCollection',features:[]},attribution:[SOURCES.land.credit,SOURCES.terrain.credit,SOURCES.roads.credit].join(' | ')}); // image sources can't carry attribution
-    map.addLayer({id:'drift',type:'raster',source:'drift',paint:{'raster-opacity':1,'raster-fade-duration':0}});
+    map.addLayer({id:'drift',type:'raster',source:'drift',paint:{'raster-opacity':0.8,'raster-fade-duration':0}});
   }
   map.setLayoutProperty('drift','visibility',snowOn?'visible':'none');
 }
@@ -412,9 +428,9 @@ function spotHtml(s,i){return '<b>#'+(i+1)+' &middot; '+Math.round(s.conf*100)+'
 function renderSpots(){
   spotMarkers.forEach(m=>m.remove());spotMarkers=[];
   if(!cur)return;
-  cur.spots.forEach((s,i)=>{
-    const el=document.createElement('div');el.className=i<10?'spot':'spot small';el.style.background=confCol(s.conf);
-    if(i<10)el.innerHTML='<b>'+(i+1)+'</b><span>'+Math.round(s.conf*100)+'%</span>';
+  cur.spots.slice(0,5).forEach((s,i)=>{
+    const el=document.createElement('div');el.className='spot';el.style.background=confCol(s.conf);
+    el.innerHTML='<b>'+(i+1)+'</b>';
     el.style.display=spotsOn?'':'none';
     s.ll=SnowModel.pixelToLonLat(tileMeta.corners,cur.n,s.x,s.y);
     spotMarkers.push(new maplibregl.Marker({element:el}).setLngLat(s.ll).setPopup(new maplibregl.Popup({offset:14}).setHTML(spotHtml(s,i))).addTo(map));
@@ -430,7 +446,8 @@ function renderSheet(){
     const i=+r.dataset.i,s=cur.spots[i];document.getElementById('sheet').classList.remove('open');
     map.flyTo({center:s.ll,zoom:16});const pp=spotMarkers[i].getPopup();if(!pp.isOpen())spotMarkers[i].togglePopup();});
 }
-document.querySelectorAll('#chips [data-fc]').forEach(b=>b.onclick=()=>{fcOff=+b.dataset.fc;document.querySelectorAll('#chips [data-fc]').forEach(x=>x.classList.toggle('on',x===b));tileBusy=false;runModel();});
+document.querySelectorAll('#when [data-fc]').forEach(b=>b.onclick=()=>{fcOff=+b.dataset.fc;document.querySelectorAll('#when [data-fc]').forEach(x=>x.classList.toggle('on',x===b));tileBusy=false;runModel();});
+document.getElementById('layersBtn').onclick=function(){this.classList.toggle('on',document.getElementById('layers').classList.toggle('open'));};
 document.querySelectorAll('#chips [data-mode]').forEach(b=>b.onclick=()=>{
   mode=b.dataset.mode;document.querySelectorAll('#chips [data-mode]').forEach(x=>x.classList.toggle('on',x===b));
   setSnow(mode!=='off');paint();});

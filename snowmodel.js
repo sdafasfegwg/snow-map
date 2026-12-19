@@ -195,6 +195,6 @@ function suppressDitch(prep,corners,lines=NO_DITCH_LINES,radiusM=60){
       for(let dy=-r;dy<=r;dy++)for(let dx=-r;dx<=r;dx++){const x=cx+dx,y=cy+dy;if(x<0||y<0||x>=n||y>=n||dx*dx+dy*dy>r*r)continue;const i=y*n+x;if(ditch[i]){ditch[i]=0;cut++;}}}}
   return cut;
 }
-root.SnowModel={suppressDitch,NO_DITCH_LINES,PARAMS,prepare,simulate,predict,spots,colorize,pixelToLonLat,lonLatToPixel,firmWord};
+root.SnowModel={RAMPS,suppressDitch,NO_DITCH_LINES,PARAMS,prepare,simulate,predict,spots,colorize,pixelToLonLat,lonLatToPixel,firmWord};
 if(typeof module!=='undefined')module.exports=root.SnowModel;
 })(typeof window!=='undefined'?window:globalThis);
