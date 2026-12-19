@@ -35,7 +35,7 @@
   "6": "ditch"
  },
  "stats": {
-  "trees": 26414,
+  "trees": 52724,
   "builtup": 13157,
   "roadWays": 882,
   "lines": {
@@ -43,6 +43,7 @@
    "fence": 2,
    "ditch": 7
   },
+  "canopyHeightCells": 26324,
   "elevMin": 439.0,
   "elevMax": 542.1260375976562
  }
