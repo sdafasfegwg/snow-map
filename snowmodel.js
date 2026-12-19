@@ -4,7 +4,7 @@
 const DIRS=[[0,-1],[1,-1],[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1]]; // step toward wind source: N,NE,E,SE,S,SW,W,NW
 const CAP=1000;
 const PARAMS={keepCold:0.8,keepWarm:0.3,tCold:-5,tMild:0,thrCold:20,thrMild:30,thrWarm:40,
-  hourlyMove:0.08,shelterM:270,terrain:0.25,fullDriftFrac:0.4};
+  hourlyMove:0.08,shelterM:270,terrain:0.25,fullDriftFrac:0.4,ditch:0.15,hollow:0.2};
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const kern=r=>(Math.min(r,3)/3)*Math.exp(-Math.max(0,r-3)/10); // r in 10 m units
 
@@ -12,6 +12,13 @@ const kern=r=>(Math.min(r,3)/3)*Math.exp(-Math.max(0,r-3)/10); // r in 10 m unit
 function prepare(rgba,n,cell){
   const N=n*n,cls=new Uint8Array(N),elev=new Float32Array(N),obst=new Uint8Array(N);
   for(let i=0;i<N;i++){cls[i]=rgba[4*i];elev[i]=(rgba[4*i+1]*256+rgba[4*i+2])/10-100;obst[i]=(cls[i]===1||cls[i]===2)?1:0;}
+  // road ditches (open cells next to a road) and hollows (lower than the open ground around them) collect snow
+  const ditch=new Uint8Array(N),hollow=new Float32Array(N);
+  for(let y=1;y<n-1;y++)for(let x=1;x<n-1;x++){const i=y*n+x;
+    if(cls[i]===0&&(cls[i-1]===4||cls[i+1]===4||cls[i-n]===4||cls[i+n]===4))ditch[i]=1;}
+  for(let y=3;y<n-3;y++)for(let x=3;x<n-3;x++){const i=y*n+x;if(obst[i])continue;
+    let sm=0,c=0;for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){const j=i+dy*n+dx;if(!obst[j]){sm+=elev[j];c++;}}
+    if(c>12){const h=sm/c-elev[i];if(h>0.4)hollow[i]=Math.min(h/1.5,1);}}
   const du=[];
   for(let k=0;k<8;k++){
     const [dx,dy]=DIRS[k],step=Math.round((dx&&dy?1.4142:1)*cell),a=new Uint16Array(N);
@@ -24,7 +31,7 @@ function prepare(rgba,n,cell){
     }
     du.push(a);
   }
-  return {n,N,cell,cls,elev,obst,du};
+  return {n,N,cell,cls,elev,obst,du,ditch,hollow};
 }
 
 // hours: [{t:'2026-12-18T14:00',snow:cm,temp:C,wind:km/h,dir:deg wind comes FROM}] oldest first, up to now.
@@ -48,7 +55,7 @@ function simulate(hours,P=PARAMS){
 
 // H = regional snow depth in cm from the weather model. Pattern comes from the drift model, total from H.
 function predict(prep,sim,H,P=PARAMS){
-  const {n,N,du,elev,obst,cls}=prep,W=sim.W,R=new Float32Array(N),sc=new Float32Array(N);
+  const {n,N,du,elev,obst,cls,ditch,hollow}=prep,W=sim.W,R=new Float32Array(N),sc=new Float32Array(N);
   let sumW=0;for(let k=0;k<8;k++)sumW+=W[k];
   const off=5;
   for(let k=0;k<8&&sumW>1e-6;k++){
@@ -62,6 +69,7 @@ function predict(prep,sim,H,P=PARAMS){
       }else sc[i]+=W[k];
     }
   }
+  if(sumW>1e-6)for(let i=0;i<N;i++)if(!obst[i]&&(ditch[i]||hollow[i]>0)){R[i]+=sumW*(P.ditch*ditch[i]+P.hollow*hollow[i]);sc[i]*=0.3;}
   const c=clamp(sumW/(P.fullDriftFrac*Math.max(H,1)),0,1); // little wind-moved snow = little pattern
   const vals=[];for(let i=0;i<N;i++)if(!obst[i]&&R[i]>0)vals.push(R[i]);
   vals.sort((a,b)=>a-b);const p97=vals.length?vals[Math.floor(vals.length*0.97)]:1;
@@ -88,9 +96,9 @@ function predict(prep,sim,H,P=PARAMS){
 function firmWord(f){return f<0.35?'soft, deep':f<0.6?'packed':'wind-hard';}
 
 // Best drift pockets, at least minSepM apart.
-function spots(prep,pred,count=12,minSepM=220){
+function spots(prep,pred,count=40,minSepM=120){
   const {n,cell,obst}=prep,idx=[];
-  for(let i=0;i<pred.N;i++)if(!obst[i]&&pred.dn[i]>=0.6)idx.push(i);
+  for(let i=0;i<pred.N;i++)if(!obst[i]&&pred.dn[i]>=0.3)idx.push(i);
   idx.sort((a,b)=>pred.dn[b]-pred.dn[a]);
   const sep=minSepM/cell,out=[];
   for(const i of idx){

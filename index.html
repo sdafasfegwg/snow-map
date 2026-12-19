@@ -15,7 +15,7 @@
   #snow.on{background:#cfe8ff}
   #plain{position:absolute;right:12px;bottom:calc(200px + var(--nav) - 58px);z-index:5;height:44px;padding:0 14px;border-radius:22px;border:0;background:#fff;font-size:14px;font-weight:600;box-shadow:0 2px 8px #0005}
   #plain.on{background:#cfe8ff}
-  #radar{position:absolute;right:12px;bottom:calc(252px + var(--nav) - 58px);z-index:5;height:44px;padding:0 14px;border-radius:22px;border:0;background:#fff;font-size:14px;font-weight:600;box-shadow:0 2px 8px #0005}
+  #radar{position:absolute;right:12px;bottom:calc(200px + var(--nav) - 58px);z-index:5;height:44px;padding:0 14px;border-radius:22px;border:0;background:#fff;font-size:14px;font-weight:600;box-shadow:0 2px 8px #0005}
   #radar.on{background:#cfe8ff}
   .lv{border:0;border-radius:12px;padding:10px 2px;font-size:12px;font-weight:600;background:#e8f0fe;color:#1a73e8}
   .lv.sel{background:#1a73e8;color:#fff}
@@ -51,7 +51,6 @@
 <div id="map"></div>
 <button id="sat" type="button">Satellite</button>
 <button id="snow" type="button">Snow cover</button>
-<button id="plain" type="button">Plain</button>
 <button id="radar" type="button" class="on">Radar</button>
 <button id="me" title="Center on me">&#9678;</button>
 <div id="page-home" class="page on"><h1>Snow Home</h1><div id="liveCard" class="card"></div><div id="homeBody" class="card">Loading weather...</div></div>
@@ -61,7 +60,7 @@
 <nav id="nav"><button data-tab="home" class="on"><span>&#127968;</span>Home</button><button data-tab="map"><span>&#128506;</span>Map</button><button data-tab="pins"><span>&#128205;</span>Pins</button><button data-tab="group"><span>&#128101;</span>Group</button></nav>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="snowmodel.js?v=3"></script>
+<script src="snowmodel.js?v=4"></script>
 <script>
 // Test page: free map (MapLibre + OpenStreetMap tiles) + live GPS dot + pins.
 // ===== DATA SOURCES: one place to see licences and what to swap for commercial use =====
@@ -112,10 +111,9 @@ function applyBase(){
   map.setLayoutProperty('bg','visibility',pl?'visible':'none');
   document.getElementById('sat').style.display=noSat?'none':'';
   document.getElementById('sat').textContent=sa?'Map':'Satellite';
-  document.getElementById('plain').className=plain?'on':'';
+  
 }
 document.getElementById('sat').onclick=()=>{satOn=!satOn;plain=false;applyBase();};
-document.getElementById('plain').onclick=()=>{plain=!plain;applyBase();};
 // ---- Snow depth now (weather model, low detail, free: Open-Meteo) ----
 // One small request for a 5x5 grid (about 45 km square) around you. No satellite needed, always current.
 let snowOn=true,depthText='Snow: loading...',depthBusy=false,depthCenter=null,modelText='';
@@ -283,7 +281,7 @@ const TABS=['home','map','pins','group'];
 function showTab(t){
   TABS.forEach(x=>{const pg=document.getElementById('page-'+x);if(pg)pg.classList.toggle('on',x===t);});
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
-  ['bar','sat','snow','plain','radar','me'].forEach(id=>document.getElementById(id).style.visibility=t==='map'?'':'hidden');
+  ['bar','sat','snow','radar','me'].forEach(id=>document.getElementById(id).style.visibility=t==='map'?'':'hidden');
   if(t==='map')setTimeout(()=>map.resize(),30);
   if(t==='pins')renderPins();
   if(t==='home')homeLoad();
