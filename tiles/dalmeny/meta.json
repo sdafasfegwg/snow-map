@@ -35,15 +35,15 @@
   "6": "ditch"
  },
  "stats": {
-  "trees": 52724,
+  "trees": 36406,
   "builtup": 13157,
-  "roadWays": 0,
+  "roadWays": 882,
   "lines": {
    "tree_hedge": 3,
    "fence": 2,
    "ditch": 7
   },
-  "canopyHeightCells": 26324,
+  "canopyHeightCells": 10003,
   "elevMin": 439.0,
   "elevMax": 542.1260375976562
  }
