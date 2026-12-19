@@ -37,11 +37,12 @@ function prepare(rgba,n,cell){
 // hours: [{t:'2026-12-18T14:00',snow:cm,temp:C,wind:km/h,dir:deg wind comes FROM}] oldest first, up to now.
 function simulate(hours,P=PARAMS){
   const dmax={};hours.forEach(h=>{const d=h.t.slice(0,10);dmax[d]=Math.max(dmax[d]===undefined?-99:dmax[d],h.temp);});
-  let pool=0;const W=new Float64Array(8);
+  let pool=0;const W=new Float64Array(8),Wp=new Float64Array(8);
   for(const h of hours){
     const dm=dmax[h.t.slice(0,10)];
     pool*=Math.pow(dm<0?P.keepCold:P.keepWarm,1/24);
     pool+=h.snow||0;
+    {const s=(((h.dir%360)+360)%360)/45,k0=Math.floor(s)%8,f=s-Math.floor(s),e=Math.pow((h.wind||0)/25,2);Wp[k0]+=e*(1-f);Wp[(k0+1)%8]+=e*f;} // wind exposure pattern, used when little snow has moved
     const thr=dm<P.tCold?P.thrCold:dm<P.tMild?P.thrMild:P.thrWarm;
     const w=clamp((h.wind-thr+10)/30,0,1);
     if(w>0&&pool>0.01){
@@ -50,13 +51,16 @@ function simulate(hours,P=PARAMS){
       W[k0]+=m*(1-f);W[(k0+1)%8]+=m*f;
     }
   }
-  return {W,pool};
+  return {W,pool,Wp};
 }
 
 // H = regional snow depth in cm from the weather model. Pattern comes from the drift model, total from H.
 function predict(prep,sim,H,traps=[],P=PARAMS){
-  const {n,N,du,elev,obst,cls,ditch,hollow}=prep,W=sim.W,R=new Float32Array(N),sc=new Float32Array(N);
+  const {n,N,du,elev,obst,cls,ditch,hollow}=prep;let W=sim.W;const R=new Float32Array(N),sc=new Float32Array(N);
   let sumW=0;for(let k=0;k<8;k++)sumW+=W[k];
+  const trueSum=sumW;
+  if(sumW<1e-3&&sim.Wp){W=sim.Wp;sumW=0;for(let k=0;k<8;k++)sumW+=W[k];}
+  let wconc=0;if(sumW>0)for(let k=0;k<8;k++)wconc=Math.max(wconc,(W[k]+W[(k+1)%8])/sumW);
   const off=5;
   for(let k=0;k<8&&sumW>1e-6;k++){
     if(W[k]<1e-6)continue;const [dx,dy]=DIRS[k],a=du[k];
@@ -74,7 +78,7 @@ function predict(prep,sim,H,traps=[],P=PARAMS){
   if(sumW>1e-6)for(const t of traps)for(let dy=-4;dy<=4;dy++)for(let dx=-4;dx<=4;dx++){
     const x=t.x+dx,y=t.y+dy,dd=Math.sqrt(dx*dx+dy*dy);if(x<0||y<0||x>=n||y>=n||dd>4)continue;
     const j=y*n+x;if(!obst[j]){R[j]+=sumW*0.6*(1-dd/5);sc[j]*=0.2;}}
-  const c=clamp(sumW/(P.fullDriftFrac*Math.max(H,1)),0,1); // little wind-moved snow = little pattern
+  const c=clamp(trueSum/(P.fullDriftFrac*Math.max(H,1)),0,1); // little wind-moved snow = little pattern
   const vals=[];for(let i=0;i<N;i++)if(!obst[i]&&R[i]>0)vals.push(R[i]);
   vals.sort((a,b)=>a-b);const p97=vals.length?vals[Math.floor(vals.length*0.97)]:1;
   const depth=new Float32Array(N),firm=new Float32Array(N),dn=new Float32Array(N);
@@ -94,10 +98,22 @@ function predict(prep,sim,H,traps=[],P=PARAMS){
     const near=clamp(1-md/60,0,1);
     firm[i]=clamp(0.55+c*(0.4*sc[i]+0.2*Math.min(dn[i],1.5))-0.35*near,0.05,1);
   }
-  return {depth,firm,dn:c>0.05?dn:new Float32Array(N),sc,H,max,n,N,c};
+  return {depth,firm,dn,sc,H,max,n,N,c,W,sumW,traps,wconc};
 }
 
 function firmWord(f){return f<0.35?'soft, deep':f<0.6?'packed':'wind-hard';}
+
+// How sure the model is about one spot (0.1 to 0.92). Not validated against riding yet, so never shown as certain.
+function confidence(prep,pred,x,y){
+  const {n,du,ditch,hollow}=prep,i=y*n+x,W=pred.W;
+  let kb=0,best=-1;for(let k=0;k<8;k++){const v=W[k]+W[(k+1)%8];if(v>best){best=v;kb=k;}}
+  const sh=pred.sumW>1e-6&&(du[kb][i]<=120||du[(kb+1)%8][i]<=120),dit=ditch[i]>0,hol=hollow[i]>0;
+  const pin=(pred.traps||[]).some(t=>(t.x-x)**2+(t.y-y)**2<=25),edge=Math.min(x,y,n-1-x,n-1-y)<6;
+  const mech=Math.min(1,0.45*sh+0.2*dit+0.2*hol+0.35*pin);
+  const c=clamp(0.10+0.28*pred.c+0.12*pred.wconc+0.25*mech+0.10*Math.min(pred.dn[i],1)-(edge?0.15:0),0.1,0.85);
+  const why=[];if(sh)why.push('sheltered by trees or buildings upwind');if(dit)why.push('road ditch');if(hol)why.push('hollow that collects snow');if(pin)why.push('your pin is here');
+  return {conf:c,why};
+}
 
 // Best drift pockets, at least minSepM apart.
 function spots(prep,pred,count=40,minSepM=120){
@@ -108,25 +124,44 @@ function spots(prep,pred,count=40,minSepM=120){
   for(const i of idx){
     const x=i%n,y=(i/n)|0;
     if(out.some(o=>(o.x-x)**2+(o.y-y)**2<sep*sep))continue;
-    out.push({x,y,cm:Math.round(pred.depth[i]),firm:pred.firm[i],word:firmWord(pred.firm[i])});
+    const cf=confidence(prep,pred,x,y);
+    out.push({x,y,cm:Math.round(pred.depth[i]),firm:pred.firm[i],word:firmWord(pred.firm[i]),conf:cf.conf,why:cf.why});
     if(out.length>=count)break;
   }
   return out;
 }
 
-const RAMP=[[150,205,255],[90,165,255],[50,120,255],[106,76,255],[176,32,255]];
-function colorize(prep,pred){
-  const {N,obst}=prep,out=new Uint8ClampedArray(N*4),H=Math.max(pred.H,0.5);
+const RAMPS={
+  depth:[[150,205,255],[90,165,255],[50,120,255],[106,76,255],[176,32,255]],
+  score:[[20,92,84],[30,170,120],[120,214,90],[240,226,80],[255,170,60]],
+  firm:[[110,195,255],[170,215,235],[255,214,170],[255,160,100],[230,105,55]]
+};
+function blur3(a,n){
+  const o=new Float32Array(a.length);
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){let s=0,c=0;
+    for(let dy=-1;dy<=1;dy++){const yy=y+dy;if(yy<0||yy>=n)continue;for(let dx=-1;dx<=1;dx++){const xx=x+dx;if(xx<0||xx>=n)continue;s+=a[yy*n+xx];c++;}}
+    o[y*n+x]=s/c;}
+  return o;
+}
+// mode: 'score' (good riding: deep and soft), 'depth', 'firm'. Smoothed so it reads as a soft glow, not noise.
+function colorize(prep,pred,mode='score'){
+  const {N,n,obst}=prep,H=Math.max(pred.H,0.5),out=new Uint8ClampedArray(N*4);
+  if(pred.H<0.4)return out;
+  let t=new Float32Array(N),m=new Float32Array(N);
+  for(let i=0;i<N;i++){if(obst[i])continue;m[i]=1;
+    t[i]=mode==='depth'?pred.depth[i]/(H*2.2):mode==='firm'?pred.firm[i]:0.55*Math.min(pred.depth[i]/(H*2.5),1)+0.45*(1-pred.firm[i]);
+    t[i]=clamp(t[i],0,1);}
+  for(let p=0;p<2;p++){t=blur3(t.map((v,i)=>v*m[i]),n);m=blur3(m,n);}
+  const R=RAMPS[mode]||RAMPS.score;
   for(let i=0;i<N;i++){
-    if(obst[i]||pred.H<0.4)continue;
-    const t=clamp(pred.depth[i]/(H*2.2),0,1)*4,j=Math.min(3,Math.floor(t)),f=t-j,a=RAMP[j],b=RAMP[j+1];
+    if(obst[i]||m[i]<0.05)continue;
+    const v=clamp(t[i]/m[i],0,1)*4,j=Math.min(3,Math.floor(v)),f=v-j,a=R[j],b=R[j+1];
     out[4*i]=a[0]+(b[0]-a[0])*f;out[4*i+1]=a[1]+(b[1]-a[1])*f;out[4*i+2]=a[2]+(b[2]-a[2])*f;
-    out[4*i+3]=Math.round(255*(0.5+0.4*(t/4)));
+    out[4*i+3]=Math.round(255*clamp(m[i]*1.3,0,1)*(0.4+0.4*(v/4)));
   }
   return out;
 }
 
-// pixel (x,y) in the tile -> [lon,lat] using the 4 corner coordinates (TL,TR,BR,BL)
 // inverse of pixelToLonLat (flat approximation, fine over 12 km)
 function lonLatToPixel(c,n,lng,lat){
   const ax=c[1][0]-c[0][0],ay=c[1][1]-c[0][1],bx=c[3][0]-c[0][0],by=c[3][1]-c[0][1],px=lng-c[0][0],py=lat-c[0][1],det=ax*by-ay*bx;

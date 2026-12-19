@@ -9,16 +9,27 @@
   html,body{margin:0;height:100%;font-family:system-ui,sans-serif}
   :root{--nav:calc(58px + env(safe-area-inset-bottom))}
   #map{position:absolute;left:0;right:0;top:0;bottom:var(--nav)}
-  #bar{position:absolute;left:8px;right:8px;top:8px;z-index:5;background:#fffffff0;border-radius:10px;padding:8px 10px;font-size:13px;box-shadow:0 2px 8px #0003}
-  #sat{position:absolute;right:12px;bottom:calc(96px + var(--nav) - 58px);z-index:5;height:44px;padding:0 14px;border-radius:22px;border:0;background:#fff;font-size:14px;font-weight:600;box-shadow:0 2px 8px #0005}
-  #snow{position:absolute;right:12px;bottom:calc(148px + var(--nav) - 58px);z-index:5;height:44px;padding:0 14px;border-radius:22px;border:0;background:#fff;font-size:14px;font-weight:600;box-shadow:0 2px 8px #0005}
-  #snow.on{background:#cfe8ff}
   #plain{position:absolute;right:12px;bottom:calc(200px + var(--nav) - 58px);z-index:5;height:44px;padding:0 14px;border-radius:22px;border:0;background:#fff;font-size:14px;font-weight:600;box-shadow:0 2px 8px #0005}
   #plain.on{background:#cfe8ff}
-  #radar{position:absolute;right:12px;bottom:calc(200px + var(--nav) - 58px);z-index:5;height:44px;padding:0 14px;border-radius:22px;border:0;background:#fff;font-size:14px;font-weight:600;box-shadow:0 2px 8px #0005}
-  #radar.on{background:#cfe8ff}
   .lv{border:0;border-radius:12px;padding:10px 2px;font-size:12px;font-weight:600;background:#e8f0fe;color:#1a73e8}
   .lv.sel{background:#1a73e8;color:#fff}
+  #bar{position:absolute;left:10px;top:8px;max-width:calc(100% - 20px);z-index:5;background:#0f1720d9;color:#b9c9d8;border-radius:12px;padding:5px 10px;font-size:11px;box-sizing:border-box}
+  #chips{position:absolute;left:0;right:0;top:40px;z-index:5;display:flex;gap:6px;padding:0 10px;overflow-x:auto;scrollbar-width:none}
+  #chips::-webkit-scrollbar{display:none}
+  .chip{flex:none;border:0;border-radius:16px;padding:8px 13px;font-size:13px;font-weight:600;background:#0f1720e6;color:#e7eef5;box-shadow:0 1px 6px #0006}
+  .chip.on{background:#5bc0eb;color:#06121c}
+  .sep{flex:none;width:1px;background:#ffffff40;margin:4px 2px}
+  #snow{position:absolute;left:10px;bottom:calc(var(--nav) + 46px);z-index:5;max-width:62%;border:0;border-radius:16px;padding:8px 13px;font-size:13px;font-weight:600;background:#0f1720e6;color:#e7eef5;box-shadow:0 1px 6px #0006;text-align:left}
+  #sheet{position:fixed;left:0;right:0;bottom:var(--nav);z-index:12;max-height:46vh;overflow-y:auto;background:#0f1720f5;color:#e7eef5;border-radius:18px 18px 0 0;transform:translateY(105%);transition:transform .25s;padding:12px 14px 16px;box-sizing:border-box}
+  #sheet.open{transform:none}
+  .sh-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.sh-h span{font-size:12px;color:#9fb3c4}
+  .sh-note{font-size:11px;color:#7f93a5;margin:4px 0 8px}
+  .sh-row{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid #ffffff18}
+  .sh-row .rk{flex:none;width:26px;height:26px;border-radius:50%;color:#06121c;font-weight:700;display:flex;align-items:center;justify-content:center;font-size:13px}
+  .sh-row .sub{font-size:12px;color:#9fb3c4}.sh-row .pc{margin-left:auto;font-weight:700}
+  .spot{display:flex;align-items:center;gap:4px;padding:2px 7px 2px 3px;border-radius:13px;border:2px solid #0b141c;font-size:11px;font-weight:700;color:#06121c;box-shadow:0 1px 5px #0008}
+  .spot b{background:#0b141c;color:#fff;border-radius:50%;width:18px;height:18px;display:flex;align-items:center;justify-content:center;font-size:11px}
+  .spot.small{width:10px;height:10px;padding:0;border-radius:50%}.spot.small b,.spot.small span{display:none}
   #me{position:absolute;right:12px;bottom:calc(34px + var(--nav) - 58px);z-index:5;width:52px;height:52px;border-radius:50%;border:0;background:#1a73e8;color:#fff;font-size:22px;box-shadow:0 2px 8px #0005}
   .dot{width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 2px #1a73e855,0 1px 6px #0006}
   .pin{width:16px;height:16px;border-radius:50% 50% 50% 0;background:#e8431a;border:2px solid #fff;transform:rotate(-45deg);box-shadow:0 1px 5px #0006}
@@ -49,9 +60,9 @@
 <body>
 <div id="bar">Starting... Long-press the map to drop a pin.</div>
 <div id="map"></div>
-<button id="sat" type="button">Satellite</button>
-<button id="snow" type="button">Snow cover</button>
-<button id="radar" type="button" class="on">Radar</button>
+<button id="snow" type="button">Snow</button>
+<div id="chips"><button class="chip on" data-mode="score">Score</button><button class="chip" data-mode="depth">Depth</button><button class="chip" data-mode="firm">Firmness</button><button class="chip" data-mode="off">Off</button><span class="sep"></span><button id="sat" class="chip" type="button">Satellite</button><button id="radar" class="chip on" type="button">Radar</button><button id="spotsBtn" class="chip on" type="button">Top spots</button></div>
+<div id="sheet"><div id="sheetBody"></div></div>
 <button id="me" title="Center on me">&#9678;</button>
 <div id="page-home" class="page on"><h1>Snow Home</h1><div id="liveCard" class="card"></div><div id="homeBody" class="card">Loading weather...</div></div>
 <div id="page-pins" class="page"><h1>Pins</h1><div id="pinsBody" class="card"></div></div>
@@ -60,7 +71,7 @@
 <nav id="nav"><button data-tab="home" class="on"><span>&#127968;</span>Home</button><button data-tab="map"><span>&#128506;</span>Map</button><button data-tab="pins"><span>&#128205;</span>Pins</button><button data-tab="group"><span>&#128101;</span>Group</button></nav>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="snowmodel.js?v=6"></script>
+<script src="snowmodel.js?v=7"></script>
 <script>
 // Test page: free map (MapLibre + OpenStreetMap tiles) + live GPS dot + pins.
 // ===== DATA SOURCES: one place to see licences and what to swap for commercial use =====
@@ -161,11 +172,10 @@ function setSnow(on){
   snowOn=on;
   if(map.getLayer('depth'))map.setLayoutProperty('depth','visibility',(on&&!modelText)?'visible':'none');
   if(map.getLayer('drift'))map.setLayoutProperty('drift','visibility',on?'visible':'none');
-  spotMarkers.forEach(m=>m.getElement().style.display=on?'':'none');
   if(on&&!prep)runModel();
   snowLabel();
 }
-snowBtn.onclick=()=>setSnow(!snowOn);
+snowBtn.onclick=()=>document.getElementById('sheet').classList.toggle('open');
 map.on('load',()=>{const c=map.getCenter();loadDepth(c.lng,c.lat);runModel();});
 // load a new area only after you move well away from the last one (saves mobile data)
 map.on('moveend',()=>{
@@ -179,7 +189,7 @@ setInterval(()=>{
 },3*3600*1000);
 
 // ---- Drift prediction: static land tile (built once by a GitHub Action) + weather, maths runs on the phone ----
-const TILE='dalmeny';let tileMeta=null,prep=null,spotMarkers=[],tileBusy=false;
+const TILE='dalmeny';let tileMeta=null,prep=null,spotMarkers=[],tileBusy=false,cur=null,mode='score',spotsOn=true;
 function loadImg(url){return new Promise((ok,no)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=no;im.src=url;});}
 async function weatherForModel(lng,lat){
   const W=SOURCES.weather;
@@ -205,26 +215,10 @@ async function runModel(){
     if(Date.now()-live.at>10*60000)await liveSnow(tileMeta.center[0],tileMeta.center[1]);
     {const lr=effRate();if(lr>0&&w.hours.length){const l=w.hours[w.hours.length-1];l.snow=Math.max(l.snow,lr);}}
     const sim=SnowModel.simulate(w.hours),n=tileMeta.size,traps=pins.map(p=>SnowModel.lonLatToPixel(tileMeta.corners,n,p.lng,p.lat)).filter(t=>t.x>=0&&t.y>=0&&t.x<n&&t.y<n),pred=SnowModel.predict(prep,sim,w.H,traps);
-    const cv=document.createElement('canvas');cv.width=cv.height=n;
-    cv.getContext('2d').putImageData(new ImageData(SnowModel.colorize(prep,pred),n,n),0,0);
-    const url=cv.toDataURL('image/png'),src=map.getSource('drift');
-    if(src)src.updateImage({url,coordinates:tileMeta.corners});
-    else{
-      map.addSource('drift',{type:'image',url,coordinates:tileMeta.corners,
-        attribution:[SOURCES.land.credit,SOURCES.terrain.credit,SOURCES.roads.credit].join(' | ')});
-      map.addLayer({id:'drift',type:'raster',source:'drift',paint:{'raster-opacity':1,'raster-fade-duration':0},
-        layout:{visibility:snowOn?'visible':'none'}});
-    }
-    spotMarkers.forEach(m=>m.remove());spotMarkers=[];
-    SnowModel.spots(prep,pred).forEach((s,i)=>{
-      const el=document.createElement('div');
-      el.style.cssText='width:16px;height:16px;border-radius:50%;background:#b020ff;border:2px solid #fff;box-shadow:0 1px 4px #0008;display:'+(snowOn?'':'none');
-      const ll=SnowModel.pixelToLonLat(tileMeta.corners,n,s.x,s.y);
-      spotMarkers.push(new maplibregl.Marker({element:el}).setLngLat(ll)
-        .setPopup(new maplibregl.Popup({offset:12}).setHTML('<b>Drift pocket #'+(i+1)+'</b><br>about '+s.cm+' cm, '+s.word+'<br><small>Prediction, not measured</small>')).addTo(map));
-    });
-    if(map.getLayer('depth'))map.setLayoutProperty('depth','visibility','none'); // detailed tile replaces the coarse blobs
+    cur={pred,spots:SnowModel.spots(prep,pred),n};
     modelText=pred.c<0.15?'Snow '+Math.round(w.H)+' cm, little drifting yet':'Snow '+Math.round(w.H)+' cm, drifts to '+Math.round(pred.max)+' cm';
+    paint();renderSpots();
+    if(map.getLayer('depth'))map.setLayoutProperty('depth','visibility','none'); // detailed tile replaces the coarse blobs
   }catch(err){console.warn('model',err);}
   tileBusy=false;snowLabel();
 }
@@ -281,7 +275,7 @@ const TABS=['home','map','pins','group'];
 function showTab(t){
   TABS.forEach(x=>{const pg=document.getElementById('page-'+x);if(pg)pg.classList.toggle('on',x===t);});
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
-  ['bar','sat','snow','radar','me'].forEach(id=>document.getElementById(id).style.visibility=t==='map'?'':'hidden');
+  ['bar','chips','snow','me','sheet'].forEach(id=>document.getElementById(id).style.visibility=t==='map'?'':'hidden');
   if(t==='map')setTimeout(()=>map.resize(),30);
   if(t==='pins')renderPins();
   if(t==='home')homeLoad();
@@ -386,9 +380,56 @@ map.on('load',()=>{
   map.addSource('radar',{type:'raster',tiles:radarTiles(),tileSize:256,attribution:SOURCES.radar.credit});
   map.addLayer({id:'radar',type:'raster',source:'radar',paint:{'raster-opacity':0.75,'raster-fade-duration':0},layout:{visibility:radarOn?'visible':'none'}});
 });
-document.getElementById('radar').onclick=()=>{radarOn=!radarOn;document.getElementById('radar').className=radarOn?'on':'';if(map.getLayer('radar'))map.setLayoutProperty('radar','visibility',radarOn?'visible':'none');};
+document.getElementById('radar').onclick=()=>{radarOn=!radarOn;document.getElementById('radar').classList.toggle('on',radarOn);if(map.getLayer('radar'))map.setLayoutProperty('radar','visibility',radarOn?'visible':'none');};
 setInterval(()=>{const s=map.getSource('radar');if(s&&radarOn&&document.visibilityState==='visible')s.setTiles(radarTiles());},5*60000);
 renderLive();
+
+// ---- Map look: mode chips, numbered spots with confidence, Top spots sheet ----
+function paint(){
+  if(!cur||!tileMeta)return;
+  const n=cur.n;
+  if(mode==='off'){if(map.getLayer('drift'))map.setLayoutProperty('drift','visibility','none');return;}
+  const cv=document.createElement('canvas');cv.width=cv.height=n;
+  cv.getContext('2d').putImageData(new ImageData(SnowModel.colorize(prep,cur.pred,mode),n,n),0,0);
+  const url=cv.toDataURL('image/png'),src=map.getSource('drift');
+  if(src)src.updateImage({url,coordinates:tileMeta.corners});
+  else{
+    map.addSource('drift',{type:'image',url,coordinates:tileMeta.corners,
+      attribution:[SOURCES.land.credit,SOURCES.terrain.credit,SOURCES.roads.credit].join(' | ')});
+    map.addLayer({id:'drift',type:'raster',source:'drift',paint:{'raster-opacity':1,'raster-fade-duration':0}});
+  }
+  map.setLayoutProperty('drift','visibility',snowOn?'visible':'none');
+}
+const confCol=c=>c>=0.7?'#22d37a':c>=0.4?'#f5c542':'#9aa7b4';
+const confWord=c=>c>=0.7?'High':c>=0.4?'Medium':'Low';
+function spotHtml(s,i){return '<b>#'+(i+1)+' &middot; '+Math.round(s.conf*100)+'% ('+confWord(s.conf).toLowerCase()+' confidence)</b><br>about '+s.cm+' cm, '+s.word+(s.why.length?'<br><small>Why: '+s.why.join(', ')+'</small>':'')+'<br><small>Prediction, not measured</small>';}
+function renderSpots(){
+  spotMarkers.forEach(m=>m.remove());spotMarkers=[];
+  if(!cur)return;
+  cur.spots.forEach((s,i)=>{
+    const el=document.createElement('div');el.className=i<10?'spot':'spot small';el.style.background=confCol(s.conf);
+    if(i<10)el.innerHTML='<b>'+(i+1)+'</b><span>'+Math.round(s.conf*100)+'%</span>';
+    el.style.display=spotsOn?'':'none';
+    s.ll=SnowModel.pixelToLonLat(tileMeta.corners,cur.n,s.x,s.y);
+    spotMarkers.push(new maplibregl.Marker({element:el}).setLngLat(s.ll).setPopup(new maplibregl.Popup({offset:14}).setHTML(spotHtml(s,i))).addTo(map));
+  });
+  renderSheet();
+}
+function renderSheet(){
+  const b=document.getElementById('sheetBody');
+  const head='<div class="sh-h"><b>Top spots</b><span>'+(modelText||'')+'</span></div><div class="sh-note">Confidence is the model\'s own estimate. It has not been checked against real riding yet.</div>';
+  if(!cur||!cur.spots.length){b.innerHTML=head+'<div class="sh-row">No drift pockets found yet.</div>';return;}
+  b.innerHTML=head+cur.spots.slice(0,15).map((s,i)=>'<div class="sh-row" data-i="'+i+'"><span class="rk" style="background:'+confCol(s.conf)+'">'+(i+1)+'</span><div><b>'+s.cm+' cm &middot; '+s.word+'</b><div class="sub">'+(s.why.join(', ')||'drift pocket')+'</div></div><span class="pc">'+Math.round(s.conf*100)+'%</span></div>').join('');
+  b.querySelectorAll('.sh-row[data-i]').forEach(r=>r.onclick=()=>{
+    const i=+r.dataset.i,s=cur.spots[i];document.getElementById('sheet').classList.remove('open');
+    map.flyTo({center:s.ll,zoom:16});const pp=spotMarkers[i].getPopup();if(!pp.isOpen())spotMarkers[i].togglePopup();});
+}
+document.querySelectorAll('#chips [data-mode]').forEach(b=>b.onclick=()=>{
+  mode=b.dataset.mode;document.querySelectorAll('#chips [data-mode]').forEach(x=>x.classList.toggle('on',x===b));
+  setSnow(mode!=='off');paint();});
+document.getElementById('spotsBtn').onclick=()=>{
+  spotsOn=!spotsOn;document.getElementById('spotsBtn').classList.toggle('on',spotsOn);
+  spotMarkers.forEach(m=>m.getElement().style.display=spotsOn?'':'none');};
 
 showTab('home');
 </script>
